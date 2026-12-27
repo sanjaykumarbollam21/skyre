@@ -22,7 +22,7 @@ def test_provider_normalization_and_model_resolution() -> None:
     assert normalize_provider("OpenRouter") == "openrouter"
     assert normalize_provider("claude") == "anthropic"
 
-    assert resolve_provider_and_model(None, None) == ("gemini", "google_genai:gemini-3.5-flash-lite")
+    assert resolve_provider_and_model(None, None) == ("gemini", "google_genai:gemini-3.5-flash")
     assert resolve_provider_and_model(None, "openai:gpt-4o") == ("openai", "openai:gpt-4o")
     assert resolve_provider_and_model("openrouter", "anthropic/claude-3.5-sonnet") == (
         "openrouter",
@@ -34,7 +34,7 @@ def test_provider_normalization_and_model_resolution() -> None:
 
     # Mismatched explicit provider vs prefixed model must be rejected
     with pytest.raises(ValueError, match="conflicts with selected provider"):
-        resolve_provider_and_model("openai", "google_genai:gemini-3.5-flash-lite")
+        resolve_provider_and_model("openai", "google_genai:gemini-2.5-flash")
     with pytest.raises(ValueError, match="conflicts with selected provider"):
         resolve_provider_and_model("gemini", "openai:gpt-4o")
 
@@ -55,7 +55,7 @@ def test_create_chat_model_dispatches_all_providers(monkeypatch) -> None:
 
     assert create_chat_model("gemini", None, "AIzaSyTest123456789012345") is fake_model
     assert calls[-1] == (
-        ("google_genai:gemini-3.5-flash-lite",),
+        ("google_genai:gemini-3.5-flash",),
         {"api_key": "AIzaSyTest123456789012345", "timeout": 60.0, "max_retries": 0},
     )
 
@@ -267,7 +267,7 @@ def test_cli_startup_provider_and_model_options(tmp_path: Path, monkeypatch) -> 
     with pytest.raises(SystemExit):
         agent.parse_cli_options(["--provider", "bogus"])
     with pytest.raises(SystemExit):
-        agent.parse_cli_options(["--provider", "openai", "--model", "google_genai:gemini-3.5-flash-lite"])
+        agent.parse_cli_options(["--provider", "openai", "--model", "google_genai:gemini-2.5-flash"])
 
     # 4. main() propagates --provider/--model into CONFIG without requiring GOOGLE_API_KEY
     monkeypatch.setattr(lcm, "init_chat_model", lambda *_a, **_kw: MagicMock())
@@ -317,7 +317,7 @@ def test_cli_startup_provider_and_model_options(tmp_path: Path, monkeypatch) -> 
     assert rc_gem == 0
     assert agent.CONFIG is not None
     assert agent.CONFIG.provider == "gemini"
-    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash-lite"
+    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash"
 
 
 def test_switch_model_service_across_all_providers_preserves_state_and_temp_keys(
@@ -394,7 +394,7 @@ def test_switch_model_service_across_all_providers_preserves_state_and_temp_keys
 
     r4 = agent.switch_model_service("gemini")
     assert r4.ok is True and r4.provider == "gemini" and r4.previous_provider == "anthropic"
-    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash-lite"
+    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash"
 
     ctx_after = agent.CURRENT_RUNTIME_CONTEXT
     assert ctx_after is not None
@@ -440,7 +440,7 @@ def test_switch_model_service_validation_and_failed_construction_leaves_runtime_
     with pytest.raises(ValueError, match="Unsupported provider"):
         agent.switch_model_service("bogus")
     with pytest.raises(ValueError, match="conflicts with selected provider"):
-        agent.switch_model_service("openai", "google_genai:gemini-3.5-flash-lite", api_key="sk-123")
+        agent.switch_model_service("openai", "google_genai:gemini-2.5-flash", api_key="sk-123")
 
     def _boom_init(*_a, **_kw):
         raise RuntimeError("provider init exploded")
@@ -834,7 +834,7 @@ def test_cli_provider_and_model_commands_switching_prompts_and_preservation(
     assert "/provider" in output
     assert "/model" in output
     assert "Active provider: gemini" in output
-    assert "google_genai:gemini-3.5-flash-lite" in output
+    assert "google_genai:gemini-3.5-flash" in output
 
     # 2. Masked prompts only for missing credentials (openai, openrouter), NOT anthropic or gemini
     assert len(prompt_calls) == 2
@@ -863,7 +863,7 @@ def test_cli_provider_and_model_commands_switching_prompts_and_preservation(
     )
     assert agent.CONFIG is not None
     assert agent.CONFIG.provider == "gemini"
-    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash-lite"
+    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash"
 
 
 def test_cli_provider_error_handling_cancellation_and_pending_approvals(
@@ -922,14 +922,14 @@ def test_cli_provider_error_handling_cancellation_and_pending_approvals(
     # 1. Invalid commands, missing /model arg, empty key, cancellation, and auth error
     agent.handle_model_command("", active_thread_id="cli-err-t1")
     agent.handle_provider_command("bogus_provider", active_thread_id="cli-err-t1")
-    agent.handle_provider_command("openai google_genai:gemini-3.5-flash-lite", active_thread_id="cli-err-t1")
+    agent.handle_provider_command("openai google_genai:gemini-2.5-flash", active_thread_id="cli-err-t1")
     agent.handle_provider_command("openai", active_thread_id="cli-err-t1")  # empty key
     agent.handle_provider_command("openai", active_thread_id="cli-err-t1")  # KeyboardInterrupt
     agent.handle_provider_command("openai", active_thread_id="cli-err-t1")  # auth error
 
     assert agent.CONFIG is not None
     assert agent.CONFIG.provider == "gemini"
-    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash-lite"
+    assert agent.CONFIG.model_name == "google_genai:gemini-3.5-flash"
 
     out_1 = test_console.export_text()
     assert "Usage: /model <model>" in out_1

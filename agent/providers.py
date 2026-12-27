@@ -12,7 +12,7 @@ import langchain.chat_models as _lcm
 ProviderId = Literal["gemini", "openai", "openrouter", "anthropic"]
 
 DEFAULT_PROVIDER: ProviderId = "gemini"
-DEFAULT_GEMINI_MODEL = "google_genai:gemini-3.5-flash-lite"
+DEFAULT_GEMINI_MODEL = "google_genai:gemini-3.5-flash"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_LLM_TIMEOUT_SECONDS: float = 60.0
 DEFAULT_PROVIDER_MAX_RETRIES: int = 0
@@ -49,7 +49,7 @@ PROVIDER_SPECS: dict[ProviderId, ProviderSpec] = {
         display_name="OpenRouter",
         env_var="OPENROUTER_API_KEY",
         langchain_provider="openai",
-        default_model="openai/gpt-4o-mini",
+        default_model="openrouter/free",
     ),
     "anthropic": ProviderSpec(
         provider_id="anthropic",

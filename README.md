@@ -7,7 +7,7 @@
 
 ## Project Overview
 
-**Skyre** is a personal, workspace-scoped AI software engineering assistant built with **LangGraph**, **LangChain**, and **Google Gemini** (`google_genai:gemini-3.5-flash-lite` by default), with optional Bring-Your-Own-Key (BYOK) support for **OpenAI**, **OpenRouter**, and **Anthropic**.
+**Skyre** is a personal, workspace-scoped AI software engineering assistant built with **LangGraph**, **LangChain**, and **Google Gemini** (`google_genai:gemini-3.5-flash` by default), with optional Bring-Your-Own-Key (BYOK) support for **OpenAI**, **OpenRouter**, and **Anthropic**.
 
 Designed for developers who want local AI coding assistance without sacrificing explicit control, Skyre combines repository intelligence, dependency-aware planning, human-in-the-loop (HITL) approvals, workspace isolation, verification, and SQLite-backed session recovery.
 
@@ -206,7 +206,7 @@ Environment variables are loaded from `.env`. See [`.env.example`](.env.example)
 
 The default model in [`config.py`](config.py) is:
 
-`google_genai:gemini-3.5-flash-lite`
+`google_genai:gemini-3.5-flash`
 
 ### Configuration precedence
 
