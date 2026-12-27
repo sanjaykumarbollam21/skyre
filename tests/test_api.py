@@ -1339,13 +1339,13 @@ def test_api_health_and_diagnostics_provider_parity_after_switch(
         assert h1.status_code == 200
         h1_json = h1.json()
         assert h1_json["provider"] == "gemini"
-        assert h1_json["model"] == "google_genai:gemini-3.5-flash-lite"
+        assert h1_json["model"] == "google_genai:gemini-3.5-flash"
 
         d1 = client.get("/threads/parity-t1/diagnostics")
         assert d1.status_code == 200
         d1_proc = d1.json()["process"]
         assert d1_proc["provider"] == "gemini"
-        assert d1_proc["model_name"] == "google_genai:gemini-3.5-flash-lite"
+        assert d1_proc["model_name"] == "google_genai:gemini-3.5-flash"
 
         secret = "sk-proj-parity-secret-555"
         skyre.switch_model_service("openai", "gpt-4o", api_key=secret)

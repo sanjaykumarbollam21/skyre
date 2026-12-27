@@ -260,7 +260,7 @@ def test_load_config_byok_conditional_provider_validation(tmp_path: Path, monkey
     monkeypatch.setenv("GOOGLE_API_KEY", "AIzaSyGeminiOnlyKey1234567890")
     cfg_gemini = load_config(tmp_path, load_env_file=False)
     assert cfg_gemini.provider == "gemini"
-    assert cfg_gemini.model_name == "google_genai:gemini-3.5-flash-lite"
+    assert cfg_gemini.model_name == "google_genai:gemini-3.5-flash"
     assert cfg_gemini.api_key_for_provider() == "AIzaSyGeminiOnlyKey1234567890"
     assert "AIzaSyGeminiOnlyKey1234567890" not in repr(cfg_gemini)
 
