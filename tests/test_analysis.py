@@ -181,7 +181,7 @@ def test_prompt_builder_and_coding_agent_integration_preserve_hitl(
 
     workdir = tmp_path / "my_project"
     workdir.mkdir()
-    (workdir / "CLAUDE.md").write_text("# Rules\n- Keep functions concise.\n", encoding="utf-8")
+    (workdir / "SKYRE.md").write_text("# Rules\n- Keep functions concise.\n", encoding="utf-8")
     (workdir / "MEMORY.md").write_text("- Prefer pytest.\n", encoding="utf-8")
 
     prompt_en = build_system_prompt(workdir, current_language="en")
@@ -228,7 +228,7 @@ def test_prompt_builder_and_coding_agent_integration_preserve_hitl(
         assert "python_outline" not in skyre.NEEDS_PERMISSION
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "analysis-int"}}
-        res = skyre.claude_code.invoke(
+        res = skyre.skyre_agent.invoke(
             {"messages": [HumanMessage(content="Analyze this workspace")]},
             cfg,
         )

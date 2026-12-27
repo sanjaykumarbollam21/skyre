@@ -280,7 +280,7 @@ def test_graph_handles_non_dict_args_empty_name_unknown_tool_and_missing_id(
             [malformed_ai, AIMessage(content="Recovered from malformed calls.")],
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "malformed-valid-ids"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="test")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="test")]}, cfg)
         assert "__interrupt__" not in res
         tmsgs = [m for m in res["messages"] if isinstance(m, ToolMessage)]
         assert [m.tool_call_id for m in tmsgs] == ["bad_args_1", "empty_name_2", "unknown_3"]
@@ -293,7 +293,7 @@ def test_graph_handles_non_dict_args_empty_name_unknown_tool_and_missing_id(
             tool_calls=[{"name": "write_file", "args": {"file_path": "x.txt", "text": "no"}, "id": ""}],
         )
         agent2, wd2, _ = _setup_agent(tmp_path, monkeypatch, [missing_id_ai])
-        res2 = agent2.claude_code.invoke(
+        res2 = agent2.skyre_agent.invoke(
             {"messages": [HumanMessage(content="bad id")]},
             {"configurable": {"thread_id": "missing-id-thread"}},
         )
@@ -327,7 +327,7 @@ def test_batch_preserves_earlier_success_planning_snapshots_and_halts_on_uncerta
             ],
         )
         cfg1: RunnableConfig = {"configurable": {"thread_id": "batch-det-fail"}}
-        res1 = agent.claude_code.invoke({"messages": [HumanMessage(content="go")]}, cfg1)
+        res1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="go")]}, cfg1)
         tmsgs1 = [m for m in res1["messages"] if isinstance(m, ToolMessage)]
         assert [m.tool_call_id for m in tmsgs1] == ["p1", "r_miss", "g_ok"]
         assert tmsgs1[1].status == "error"
@@ -365,9 +365,9 @@ def test_batch_preserves_earlier_success_planning_snapshots_and_halts_on_uncerta
         monkeypatch.setattr(agent2.write_file, "func", flaky_write)
 
         cfg2: RunnableConfig = {"configurable": {"thread_id": "batch-uncertain"}}
-        paused = agent2.claude_code.invoke({"messages": [HumanMessage(content="run")]}, cfg2)
+        paused = agent2.skyre_agent.invoke({"messages": [HumanMessage(content="run")]}, cfg2)
         assert "__interrupt__" in paused
-        res2 = agent2.claude_code.invoke(Command(resume=["yes", "yes"]), cfg2)
+        res2 = agent2.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg2)
 
         assert (wd2 / "first.txt").read_text(encoding="utf-8") == "ok"
         assert not (wd2 / "second.txt").exists()
@@ -422,11 +422,11 @@ def test_hitl_denial_and_tavily_checkpoint_secret_redaction(
         )
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "tavily-hitl-redact"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="search and run")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="search and run")]}, cfg)
         assert "__interrupt__" in paused
         assert [c["tool"] for c in paused["__interrupt__"][0].value] == ["tavily_search", "terminal"]
 
-        resumed = agent.claude_code.invoke(Command(resume=["yes", "no"]), cfg)
+        resumed = agent.skyre_agent.invoke(Command(resume=["yes", "no"]), cfg)
         assert "__interrupt__" not in resumed
         assert not (wd / "denied.txt").exists()
 
@@ -437,7 +437,7 @@ def test_hitl_denial_and_tavily_checkpoint_secret_redaction(
         assert "Hello, World!" in str(tmsgs[2].content)
 
         # Verify checkpoint state itself contains no unredacted secrets
-        snap = agent.claude_code.get_state(cfg)
+        snap = agent.skyre_agent.get_state(cfg)
         serialized_state = str(snap.values)
         assert tav_secret not in serialized_state
         assert google_secret not in serialized_state
@@ -558,9 +558,9 @@ def test_timeout_uncertain_mutation_classification_and_batch_behavior(
             ],
         )
         cfg1: RunnableConfig = {"configurable": {"thread_id": "term-timeout-batch"}}
-        paused1 = agent1.claude_code.invoke({"messages": [HumanMessage(content="run")]}, cfg1)
+        paused1 = agent1.skyre_agent.invoke({"messages": [HumanMessage(content="run")]}, cfg1)
         assert "__interrupt__" in paused1
-        res1 = agent1.claude_code.invoke(Command(resume=["yes"]), cfg1)
+        res1 = agent1.skyre_agent.invoke(Command(resume=["yes"]), cfg1)
         tmsgs1 = [m for m in res1["messages"] if isinstance(m, ToolMessage)]
         assert [m.tool_call_id for m in tmsgs1] == ["term_to_1", "trail_read_2"]
         assert tmsgs1[0].status == "error" and "Status: timeout" in str(tmsgs1[0].content)
@@ -587,8 +587,8 @@ def test_timeout_uncertain_mutation_classification_and_batch_behavior(
             lambda *_a, **_kw: (_ for _ in ()).throw(TimeoutError("disk write timeout")),
         )
         cfg2: RunnableConfig = {"configurable": {"thread_id": "wf-timeout-batch"}}
-        agent2.claude_code.invoke({"messages": [HumanMessage(content="write")]}, cfg2)
-        res2 = agent2.claude_code.invoke(Command(resume=["yes"]), cfg2)
+        agent2.skyre_agent.invoke({"messages": [HumanMessage(content="write")]}, cfg2)
+        res2 = agent2.skyre_agent.invoke(Command(resume=["yes"]), cfg2)
         tmsgs2 = [m for m in res2["messages"] if isinstance(m, ToolMessage)]
         assert [m.tool_call_id for m in tmsgs2] == ["wf_to_1", "trail_read_3"]
         assert tmsgs2[0].status == "error" and "timeout" in str(tmsgs2[0].content).lower()
@@ -619,11 +619,11 @@ def test_human_review_all_denied_normalizes_whitespace_id_and_invalid_entries_fa
             [ws_ai, AIMessage(content="Denied whitespace ID call.")],
         )
         cfg1: RunnableConfig = {"configurable": {"thread_id": "ws-id-deny"}}
-        paused = agent1.claude_code.invoke({"messages": [HumanMessage(content="write")]}, cfg1)
+        paused = agent1.skyre_agent.invoke({"messages": [HumanMessage(content="write")]}, cfg1)
         assert "__interrupt__" in paused
         assert paused["__interrupt__"][0].value[0]["id"] == "ws_deny_1"
 
-        resumed = agent1.claude_code.invoke(Command(resume=["no"]), cfg1)
+        resumed = agent1.skyre_agent.invoke(Command(resume=["no"]), cfg1)
         assert not (wd1 / "denied_ws.txt").exists()
         tmsgs = [m for m in resumed["messages"] if isinstance(m, ToolMessage)]
         assert len(tmsgs) == 1
@@ -633,7 +633,7 @@ def test_human_review_all_denied_normalizes_whitespace_id_and_invalid_entries_fa
         # 2. Non-mapping tool_call entry reaches safe tool_call_error path
         nonmap_ai = AIMessage.model_construct(content="", tool_calls=["not-a-dict"])
         agent2, _wd2, _ = _setup_agent(tmp_path / "nonmap", monkeypatch, [nonmap_ai])
-        res_nonmap = agent2.claude_code.invoke(
+        res_nonmap = agent2.skyre_agent.invoke(
             {"messages": [HumanMessage(content="nonmap")]},
             {"configurable": {"thread_id": "nonmap-thread"}},
         )
@@ -650,7 +650,7 @@ def test_human_review_all_denied_normalizes_whitespace_id_and_invalid_entries_fa
             ],
         )
         agent3, wd3, _ = _setup_agent(tmp_path / "dup", monkeypatch, [dup_ai])
-        res_dup = agent3.claude_code.invoke(
+        res_dup = agent3.skyre_agent.invoke(
             {"messages": [HumanMessage(content="dup")]},
             {"configurable": {"thread_id": "dup-thread"}},
         )

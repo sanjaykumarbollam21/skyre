@@ -381,37 +381,37 @@ def test_interrupt_replay_uses_original_prepare_review_snapshot_and_rejects_exte
 
         # Case 1: pause, verify preview in interrupt payload & checkpointed pending_approvals, mutate disk
         cfg1: RunnableConfig = {"configurable": {"thread_id": "stale-1"}}
-        paused1 = agent.claude_code.invoke({"messages": [HumanMessage(content="fix add")]}, cfg1)
+        paused1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="fix add")]}, cfg1)
         assert "__interrupt__" in paused1
         payload1 = paused1["__interrupt__"][0].value[0]
         assert "-print('Sum:', a - b)" in payload1["preview"]
         assert "+print('Sum:', a + b)" in payload1["preview"]
-        ckpt_state1 = agent.claude_code.get_state(cfg1).values
+        ckpt_state1 = agent.skyre_agent.get_state(cfg1).values
         assert "ed_1" in ckpt_state1["pending_approvals"]
 
         # External modification while paused at human_review!
         (workdir / "add.py").write_text("a = 2\nb = 3\n# edited externally\nprint('Sum:', a - b)\n", encoding="utf-8")
-        resumed1 = agent.claude_code.invoke(Command(resume=["yes"]), cfg1)
+        resumed1 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg1)
         assert "a = 2\nb = 3\n# edited externally\nprint('Sum:', a - b)\n" == (workdir / "add.py").read_text(encoding="utf-8")
         tmsgs1 = [m for m in resumed1["messages"] if isinstance(m, ToolMessage)]
         assert "changed on disk" in str(tmsgs1[-1].content).lower()
 
         # Case 2: missing target created while paused
         cfg2: RunnableConfig = {"configurable": {"thread_id": "stale-2"}}
-        paused2 = agent.claude_code.invoke({"messages": [HumanMessage(content="create fresh")]}, cfg2)
+        paused2 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="create fresh")]}, cfg2)
         assert "CREATE" in paused2["__interrupt__"][0].value[0]["preview"]
         (workdir / "fresh.py").write_text("external = True\n", encoding="utf-8")
-        resumed2 = agent.claude_code.invoke(Command(resume=["yes"]), cfg2)
+        resumed2 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg2)
         assert (workdir / "fresh.py").read_text(encoding="utf-8") == "external = True\n"
         tmsgs2 = [m for m in resumed2["messages"] if isinstance(m, ToolMessage)]
         assert "created or replaced" in str(tmsgs2[-1].content).lower()
 
         # Case 3: existing target deleted while paused
         cfg3: RunnableConfig = {"configurable": {"thread_id": "stale-3"}}
-        paused3 = agent.claude_code.invoke({"messages": [HumanMessage(content="replace hello")]}, cfg3)
+        paused3 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="replace hello")]}, cfg3)
         assert "REPLACE" in paused3["__interrupt__"][0].value[0]["preview"]
         (workdir / "hello.py").unlink()
-        resumed3 = agent.claude_code.invoke(Command(resume=["yes"]), cfg3)
+        resumed3 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg3)
         assert not (workdir / "hello.py").exists()
         tmsgs3 = [m for m in resumed3["messages"] if isinstance(m, ToolMessage)]
         assert "changed state" in str(tmsgs3[-1].content).lower()
@@ -458,23 +458,23 @@ def test_always_permission_current_turn_vs_later_turn_fresh_snapshot_and_atomic_
         (workdir / "t2.txt").write_text("before", encoding="utf-8")
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "always-thread"}}
-        p1 = agent.claude_code.invoke({"messages": [HumanMessage(content="t1")]}, cfg)
+        p1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="t1")]}, cfg)
         assert "__interrupt__" in p1
-        r1 = agent.claude_code.invoke(Command(resume=["always"]), cfg)
+        r1 = agent.skyre_agent.invoke(Command(resume=["always"]), cfg)
         assert (workdir / "log.txt").read_text(encoding="utf-8") == "start\nentry\n"
         assert "First append done." in str(r1["messages"][-1].content)
 
         # External legitimate append before Turn 2: should STILL work via fresh snapshot
         (workdir / "log.txt").write_text("start\nentry\nmanual\n", encoding="utf-8")
-        r2 = agent.claude_code.invoke({"messages": [HumanMessage(content="t2")]}, cfg)
+        r2 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="t2")]}, cfg)
         assert "__interrupt__" not in r2
         assert (workdir / "log.txt").read_text(encoding="utf-8") == "start\nentry\nmanual\nentry\n"
 
         # Current-turn previewed 'always' still enforces prepare_review snapshot across pause
-        p3 = agent.claude_code.invoke({"messages": [HumanMessage(content="t3")]}, cfg)
+        p3 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="t3")]}, cfg)
         assert "__interrupt__" in p3
         (workdir / "t2.txt").write_text("changed during prompt", encoding="utf-8")
-        r3 = agent.claude_code.invoke(Command(resume=["always"]), cfg)
+        r3 = agent.skyre_agent.invoke(Command(resume=["always"]), cfg)
         assert (workdir / "t2.txt").read_text(encoding="utf-8") == "changed during prompt"
         assert "changed on disk" in str([m for m in r3["messages"] if isinstance(m, ToolMessage)][-1].content).lower()
 
@@ -560,17 +560,17 @@ def test_same_file_batch_conflicts_independent_writes_and_planning_integration(
         cfg: RunnableConfig = {"configurable": {"thread_id": "batch-tests"}}
 
         # Batch 1
-        p1 = agent.claude_code.invoke({"messages": [HumanMessage(content="b1")]}, cfg)
+        p1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="b1")]}, cfg)
         assert "conflict" in p1["__interrupt__"][0].value[0]["preview"].lower()
-        r1 = agent.claude_code.invoke(Command(resume=["yes", "yes"]), cfg)
+        r1 = agent.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg)
         assert not (workdir / "dup.txt").exists()
         t1 = [m for m in r1["messages"] if isinstance(m, ToolMessage)][-2:]
         assert [m.tool_call_id for m in t1] == ["b1_1", "b1_2"]
         assert all("conflicting mutations" in str(m.content).lower() for m in t1)
 
         # Batch 2
-        agent.claude_code.invoke({"messages": [HumanMessage(content="b2")]}, cfg)
-        r2 = agent.claude_code.invoke(Command(resume=["yes", "yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="b2")]}, cfg)
+        r2 = agent.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg)
         assert not (workdir / "seq.txt").exists()
         t2 = [m for m in r2["messages"] if isinstance(m, ToolMessage)][-2:]
         assert [m.tool_call_id for m in t2] == ["b2_1", "b2_2"]
@@ -578,15 +578,15 @@ def test_same_file_batch_conflicts_independent_writes_and_planning_integration(
 
         # Batch 3
         orig_hello = (workdir / "hello.py").read_text(encoding="utf-8")
-        agent.claude_code.invoke({"messages": [HumanMessage(content="b3")]}, cfg)
-        r3 = agent.claude_code.invoke(Command(resume=["yes", "yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="b3")]}, cfg)
+        r3 = agent.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg)
         assert (workdir / "hello.py").read_text(encoding="utf-8") == orig_hello
         t3 = [m for m in r3["messages"] if isinstance(m, ToolMessage)][-2:]
         assert [m.tool_call_id for m in t3] == ["b3_1", "b3_2"]
 
         # Batch 4: 1st approved, 2nd denied
-        agent.claude_code.invoke({"messages": [HumanMessage(content="b4")]}, cfg)
-        r4 = agent.claude_code.invoke(Command(resume=["yes", "no"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="b4")]}, cfg)
+        r4 = agent.skyre_agent.invoke(Command(resume=["yes", "no"]), cfg)
         assert (workdir / "hello.py").read_text(encoding="utf-8") == 'print("Hey, World!")\n'
         t4 = [m for m in r4["messages"] if isinstance(m, ToolMessage)][-2:]
         assert [m.tool_call_id for m in t4] == ["b4_1", "b4_2"]
@@ -596,8 +596,8 @@ def test_same_file_batch_conflicts_independent_writes_and_planning_integration(
         assert r4.get("stop_after_denial") is False
 
         # Batch 5: plan + f1.txt + f2.txt
-        agent.claude_code.invoke({"messages": [HumanMessage(content="b5")]}, cfg)
-        r5 = agent.claude_code.invoke(Command(resume=["yes", "yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="b5")]}, cfg)
+        r5 = agent.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg)
         assert (workdir / "f1.txt").read_text(encoding="utf-8") == "one"
         assert (workdir / "f2.txt").read_text(encoding="utf-8") == "two"
         assert r5["task_plan"]["goal"] == "Write outputs"
@@ -674,24 +674,24 @@ def test_tool_execution_preserves_source_order_write_read_terminal_interleaved_a
         cfg: RunnableConfig = {"configurable": {"thread_id": "exec-order"}}
 
         # 1. [write_file, read_file]
-        agent.claude_code.invoke({"messages": [HumanMessage(content="1")]}, cfg)
-        r1 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="1")]}, cfg)
+        r1 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         t1 = [m for m in r1["messages"] if isinstance(m, ToolMessage)][-2:]
         assert [m.tool_call_id for m in t1] == ["o1_w", "o1_r"]
         assert "Created order.txt" in str(t1[0].content)
         assert str(t1[1].content) == "CREATED_CONTENT"
 
         # 2. [write_file, terminal]
-        agent.claude_code.invoke({"messages": [HumanMessage(content="2")]}, cfg)
-        r2 = agent.claude_code.invoke(Command(resume=["yes", "yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="2")]}, cfg)
+        r2 = agent.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg)
         t2 = [m for m in r2["messages"] if isinstance(m, ToolMessage)][-2:]
         assert [m.tool_call_id for m in t2] == ["o2_w", "o2_t"]
         assert "Created run_me.py" in str(t2[0].content)
         assert "RAN_AFTER_WRITE" in str(t2[1].content)
 
         # 3. [read_file, write_file, read_file]
-        agent.claude_code.invoke({"messages": [HumanMessage(content="3")]}, cfg)
-        r3 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="3")]}, cfg)
+        r3 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         t3 = [m for m in r3["messages"] if isinstance(m, ToolMessage)][-3:]
         assert [m.tool_call_id for m in t3] == ["o3_r1", "o3_w", "o3_r2"]
         assert str(t3[0].content) == "V1"
@@ -699,8 +699,8 @@ def test_tool_execution_preserves_source_order_write_read_terminal_interleaved_a
         assert str(t3[2].content) == "V2"
 
         # 4. Mixed planning + write_file + update_plan_step + read_file
-        agent.claude_code.invoke({"messages": [HumanMessage(content="4")]}, cfg)
-        r4 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="4")]}, cfg)
+        r4 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         t4 = [m for m in r4["messages"] if isinstance(m, ToolMessage)][-4:]
         assert [m.tool_call_id for m in t4] == ["o4_p1", "o4_w", "o4_p2", "o4_r"]
         assert r4["task_plan"]["steps"][0]["status"] == "completed"
@@ -728,12 +728,12 @@ def test_human_review_missing_pending_approvals_fails_closed(
             ],
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "fail-closed"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="write")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="write")]}, cfg)
         assert "__interrupt__" in paused
 
         # Corrupt / clear pending_approvals before resume
-        agent.claude_code.update_state(cfg, {"pending_approvals": {}})
-        resumed = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        agent.skyre_agent.update_state(cfg, {"pending_approvals": {}})
+        resumed = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert not (workdir / "should_fail.txt").exists()
         tmsgs = [m for m in resumed["messages"] if isinstance(m, ToolMessage)]
         assert len(tmsgs) == 1 and tmsgs[0].tool_call_id == "fc_1"
@@ -771,19 +771,19 @@ def test_clear_removes_active_pending_approvals_without_affecting_other_thread(
         cfg_a: RunnableConfig = {"configurable": {"thread_id": "clear-a"}}
         cfg_b: RunnableConfig = {"configurable": {"thread_id": "clear-b"}}
 
-        paused_a = agent.claude_code.invoke({"messages": [HumanMessage(content="a")]}, cfg_a)
-        paused_b = agent.claude_code.invoke({"messages": [HumanMessage(content="b")]}, cfg_b)
+        paused_a = agent.skyre_agent.invoke({"messages": [HumanMessage(content="a")]}, cfg_a)
+        paused_b = agent.skyre_agent.invoke({"messages": [HumanMessage(content="b")]}, cfg_b)
         assert "__interrupt__" in paused_a and "__interrupt__" in paused_b
-        assert "ta_1" in agent.claude_code.get_state(cfg_a).values["pending_approvals"]
-        assert "tb_1" in agent.claude_code.get_state(cfg_b).values["pending_approvals"]
+        assert "ta_1" in agent.skyre_agent.get_state(cfg_a).values["pending_approvals"]
+        assert "tb_1" in agent.skyre_agent.get_state(cfg_b).values["pending_approvals"]
 
         agent.clear_conversation("clear-a")
-        assert agent.claude_code.get_state(cfg_a).values == {}
-        assert "tb_1" in agent.claude_code.get_state(cfg_b).values["pending_approvals"]
+        assert agent.skyre_agent.get_state(cfg_a).values == {}
+        assert "tb_1" in agent.skyre_agent.get_state(cfg_b).values["pending_approvals"]
         assert (workdir / "MEMORY.md").read_text(encoding="utf-8") == "- Keep memory\n"
 
         # Thread B still resumes cleanly using its preserved pending_approvals snapshot
-        resumed_b = agent.claude_code.invoke(Command(resume=["yes"]), cfg_b)
+        resumed_b = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg_b)
         assert "__interrupt__" not in resumed_b
         assert (workdir / "b.txt").read_text(encoding="utf-8") == "from B"
         assert not (workdir / "a.txt").exists()
@@ -817,14 +817,14 @@ def test_dotenv_preview_and_graph_execution_fail_closed(
         dotenv_path.write_text("KEEP_SECRET=ORIGINAL_999\n", encoding="utf-8")
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "dotenv-blocked-graph"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="edit env")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="edit env")]}, cfg)
         assert "__interrupt__" in paused
         preview = paused["__interrupt__"][0].value[0]["preview"]
         assert "BLOCKED" in preview
         assert "REPLACE" not in preview
         assert "ORIGINAL_999" not in preview
 
-        resumed = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        resumed = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert dotenv_path.read_text(encoding="utf-8") == "KEEP_SECRET=ORIGINAL_999\n"
         tmsgs = [m for m in resumed["messages"] if isinstance(m, ToolMessage)]
         assert len(tmsgs) == 1 and tmsgs[0].tool_call_id == "env_w1"

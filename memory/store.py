@@ -17,7 +17,7 @@ from tools.filesystem import (
 
 MAX_MEMORY_NOTE_CHARS = 500
 MAX_MEMORY_FILE_BYTES = 64 * 1024
-MAX_CLAUDE_FILE_BYTES = 64 * 1024
+MAX_SKYRE_FILE_BYTES = 64 * 1024
 MAX_MEMORY_ENTRIES = 200
 
 _MEMORY_WRITE_LOCK = threading.RLock()
@@ -128,7 +128,7 @@ def load_context_file(
     filename: str,
     *,
     missing_fallback: str,
-    max_bytes: int = MAX_CLAUDE_FILE_BYTES,
+    max_bytes: int = MAX_SKYRE_FILE_BYTES,
 ) -> str:
     """Safely read a workspace instruction/memory file without crashing on errors."""
     resolved_workdir = workdir.resolve()
@@ -153,12 +153,12 @@ def load_context_file(
 
 
 def load_project_instructions(workdir: Path) -> str:
-    """Safely load CLAUDE.md instructions from the workspace."""
+    """Safely load SKYRE.md instructions from the workspace."""
     return load_context_file(
         workdir,
-        "CLAUDE.md",
+        "SKYRE.md",
         missing_fallback="No rules yet.",
-        max_bytes=MAX_CLAUDE_FILE_BYTES,
+        max_bytes=MAX_SKYRE_FILE_BYTES,
     )
 
 

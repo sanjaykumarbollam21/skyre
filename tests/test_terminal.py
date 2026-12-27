@@ -252,7 +252,7 @@ def test_approval_integration_and_denied_command_not_executed(
         skyre.ALLOWED_THIS_SESSION.clear()
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "test-term-approval"}}
-        paused = skyre.claude_code.invoke(
+        paused = skyre.skyre_agent.invoke(
             {"messages": [HumanMessage(content="Run command")]},
             cfg,
         )
@@ -262,7 +262,7 @@ def test_approval_integration_and_denied_command_not_executed(
         ]
         assert not marker.exists()
 
-        resumed = skyre.claude_code.invoke(Command(resume="no"), cfg)
+        resumed = skyre.skyre_agent.invoke(Command(resume="no"), cfg)
         assert "__interrupt__" not in resumed
         assert not marker.exists()
         assert any(

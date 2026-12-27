@@ -70,7 +70,7 @@ _KNOWN_MANIFEST_FILES: frozenset[str] = frozenset(
         ".flake8",
         "dockerfile",
         "makefile",
-        "claude.md",
+        "skyre.md",
         "readme.md",
     }
 )

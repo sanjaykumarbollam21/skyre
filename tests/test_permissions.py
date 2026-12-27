@@ -229,7 +229,7 @@ def test_safe_only_batch_runs_without_interrupt(tmp_path: Path, monkeypatch) -> 
             ],
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "safe-only"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="inspect")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="inspect")]}, cfg)
         assert "__interrupt__" not in res
         tool_msgs = [m for m in res["messages"] if isinstance(m, ToolMessage)]
         assert [m.tool_call_id for m in tool_msgs] == ["s1", "s2"]
@@ -270,16 +270,16 @@ def test_approve_once_and_repeated_resume_cannot_reexecute(
         monkeypatch.setattr(agent.write_file, "func", tracked_write)
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "once-thread"}}
-        p1 = agent.claude_code.invoke({"messages": [HumanMessage(content="write 1")]}, cfg)
+        p1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="write 1")]}, cfg)
         assert "__interrupt__" in p1
 
-        r1 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        r1 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" not in r1
         assert exec_count["write"] == 1
         assert (workdir / "one.txt").read_text(encoding="utf-8") == "v1"
 
         # Repeated resume on completed turn must not re-execute tool
-        r_repeat = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        r_repeat = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" not in r_repeat
         assert exec_count["write"] == 1
     finally:
@@ -349,25 +349,25 @@ def test_always_approval_requires_exact_match_and_isolates_threads(
         cfg1: RunnableConfig = {"configurable": {"thread_id": "thread-1"}}
         cfg2: RunnableConfig = {"configurable": {"thread_id": "thread-2"}}
 
-        p1 = agent.claude_code.invoke({"messages": [HumanMessage(content="t1")]}, cfg1)
+        p1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="t1")]}, cfg1)
         assert "__interrupt__" in p1
-        r1 = agent.claude_code.invoke(Command(resume=["always"]), cfg1)
+        r1 = agent.skyre_agent.invoke(Command(resume=["always"]), cfg1)
         assert "__interrupt__" not in r1
         assert (workdir / "a.txt").read_text(encoding="utf-8") == "first"
 
-        r2 = agent.claude_code.invoke({"messages": [HumanMessage(content="t2")]}, cfg1)
+        r2 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="t2")]}, cfg1)
         assert "__interrupt__" not in r2
 
         # Different content must re-prompt
-        p3 = agent.claude_code.invoke({"messages": [HumanMessage(content="t3")]}, cfg1)
+        p3 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="t3")]}, cfg1)
         assert "__interrupt__" in p3
-        agent.claude_code.invoke(Command(resume=["yes"]), cfg1)
+        agent.skyre_agent.invoke(Command(resume=["yes"]), cfg1)
         assert (workdir / "a.txt").read_text(encoding="utf-8") == "materially-different"
 
         # Different thread must NOT inherit thread-1's always approval
-        p4 = agent.claude_code.invoke({"messages": [HumanMessage(content="t4")]}, cfg2)
+        p4 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="t4")]}, cfg2)
         assert "__interrupt__" in p4
-        agent.claude_code.invoke(Command(resume=["no"]), cfg2)
+        agent.skyre_agent.invoke(Command(resume=["no"]), cfg2)
         assert (workdir / "a.txt").read_text(encoding="utf-8") == "materially-different"
     finally:
         os.chdir(orig_cwd)
@@ -399,10 +399,10 @@ def test_two_sensitive_operations_approve_first_deny_second(
         )
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "two-sensitive"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="do two")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="do two")]}, cfg)
         assert [c["tool"] for c in paused["__interrupt__"][0].value] == ["write_file", "terminal"]
 
-        resumed = agent.claude_code.invoke(Command(resume=["yes", "no"]), cfg)
+        resumed = agent.skyre_agent.invoke(Command(resume=["yes", "no"]), cfg)
         assert "__interrupt__" not in resumed
         assert (workdir / "first.txt").read_text(encoding="utf-8") == "approved"
         assert not (workdir / "term_ran.txt").exists()
@@ -440,10 +440,10 @@ def test_safe_plus_denied_sensitive_still_executes_safe(
         )
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "safe-plus-denied"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="read and write")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="read and write")]}, cfg)
         assert [c["tool"] for c in paused["__interrupt__"][0].value] == ["write_file"]
 
-        resumed = agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        resumed = agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
         assert not (workdir / "denied.txt").exists()
         tool_msgs = [m for m in resumed["messages"] if isinstance(m, ToolMessage)]
         assert [m.tool_call_id for m in tool_msgs] == ["safe_read", "denied_write"]
@@ -497,11 +497,11 @@ def test_mixed_safe_approved_and_denied_batch_preserves_order(
         monkeypatch.setattr(agent.shell, "func", tracked_term)
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "mixed-batch"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="mixed")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="mixed")]}, cfg)
         assert "__interrupt__" in paused
         assert [c["tool"] for c in paused["__interrupt__"][0].value] == ["write_file", "terminal"]
 
-        resumed = agent.claude_code.invoke(Command(resume=["yes", "no"]), cfg)
+        resumed = agent.skyre_agent.invoke(Command(resume=["yes", "no"]), cfg)
         assert "__interrupt__" not in resumed
         assert exec_count["write"] == 1
         assert exec_count["term"] == 0
@@ -547,10 +547,10 @@ def test_malformed_resume_on_multi_call_interrupt_denies_all_safely(
         )
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "malformed-resume"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="go")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="go")]}, cfg)
         assert len(paused["__interrupt__"][0].value) == 2
 
-        resumed = agent.claude_code.invoke(Command(resume="yes"), cfg)
+        resumed = agent.skyre_agent.invoke(Command(resume="yes"), cfg)
         assert not (workdir / "m1.txt").exists()
         assert not (workdir / "m2.txt").exists()
         tool_msgs = [m for m in resumed["messages"] if isinstance(m, ToolMessage)]

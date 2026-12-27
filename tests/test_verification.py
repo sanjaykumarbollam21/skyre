@@ -1177,10 +1177,10 @@ def test_runtime_verification_hitl_isolation_recovery_and_workspace_switch(
         AIMessage(content="", tool_calls=[{"id": "c_pt1", "name": "run_pytest", "args": {"paths": ["tests/test_app.py"]}}]),
     ]
     cfg_t1 = skyre.build_run_config("t1")
-    interrupted = skyre.claude_code.invoke({"messages": [HumanMessage(content="check")]}, cfg_t1)
+    interrupted = skyre.skyre_agent.invoke({"messages": [HumanMessage(content="check")]}, cfg_t1)
     assert "__interrupt__" in interrupted
     assert interrupted["__interrupt__"][0].value[0]["tool"] == "run_pytest"
-    resumed_deny = skyre.claude_code.invoke(Command(resume=["no"]), cfg_t1)
+    resumed_deny = skyre.skyre_agent.invoke(Command(resume=["no"]), cfg_t1)
     assert resumed_deny["messages"][-1].content == "I did not proceed with the action you declined. What would you like me to do next?"
     tool_msgs = [m for m in resumed_deny["messages"] if getattr(m, "tool_call_id", None) in {"c_syn", "c_pt1"}]
     assert "Outcome: passed" in tool_msgs[0].content
@@ -1198,9 +1198,9 @@ def test_runtime_verification_hitl_isolation_recovery_and_workspace_switch(
         AIMessage(content="Handled dependency skip."),
     ]
     cfg_t2 = skyre.build_run_config("t2")
-    dep_int = skyre.claude_code.invoke({"messages": [HumanMessage(content="edit and test")]}, cfg_t2)
+    dep_int = skyre.skyre_agent.invoke({"messages": [HumanMessage(content="edit and test")]}, cfg_t2)
     assert "__interrupt__" in dep_int
-    dep_res = skyre.claude_code.invoke(Command(resume=["yes", "yes"]), cfg_t2)
+    dep_res = skyre.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg_t2)
     dep_msg = next(m for m in dep_res["messages"] if getattr(m, "tool_call_id", None) == "c_dep_pt")
     assert dep_msg.content.startswith("Error [dependency_failed]:")
 
@@ -1213,13 +1213,13 @@ def test_runtime_verification_hitl_isolation_recovery_and_workspace_switch(
         AIMessage(content="Tests now pass!"),
     ]
     cfg_t3 = skyre.build_run_config("t3")
-    int3 = skyre.claude_code.invoke({"messages": [HumanMessage(content="fix tests")]}, cfg_t3)
+    int3 = skyre.skyre_agent.invoke({"messages": [HumanMessage(content="fix tests")]}, cfg_t3)
     assert "__interrupt__" in int3
     # Approve run_pytest with "always"; r2 should NOT interrupt, only edit_file e1 interrupts, then r3 auto-runs!
-    int_edit = skyre.claude_code.invoke(Command(resume=["always"]), cfg_t3)
+    int_edit = skyre.skyre_agent.invoke(Command(resume=["always"]), cfg_t3)
     assert "__interrupt__" in int_edit
     assert int_edit["__interrupt__"][0].value[0]["tool"] == "edit_file"
-    final3 = skyre.claude_code.invoke(Command(resume=["yes"]), cfg_t3)
+    final3 = skyre.skyre_agent.invoke(Command(resume=["yes"]), cfg_t3)
     assert final3["messages"][-1].content == "Tests now pass!"
     r1_msg = next(m for m in final3["messages"] if getattr(m, "tool_call_id", None) == "r1")
     r2_msg = next(m for m in final3["messages"] if getattr(m, "tool_call_id", None) == "r2")
@@ -1234,9 +1234,9 @@ def test_runtime_verification_hitl_isolation_recovery_and_workspace_switch(
         AIMessage(content="Stopped."),
     ]
     cfg_t4 = skyre.build_run_config("t4")
-    int4 = skyre.claude_code.invoke({"messages": [HumanMessage(content="other thread")]}, cfg_t4)
+    int4 = skyre.skyre_agent.invoke({"messages": [HumanMessage(content="other thread")]}, cfg_t4)
     assert "__interrupt__" in int4
-    skyre.claude_code.invoke(Command(resume=["no"]), cfg_t4)
+    skyre.skyre_agent.invoke(Command(resume=["no"]), cfg_t4)
 
     # 4. Workspace switch rebinds run_pytest to ws2 and isolates Always approvals across workspaces
     skyre.configure_workspace(ws2, load_env_file=False)
@@ -1246,9 +1246,9 @@ def test_runtime_verification_hitl_isolation_recovery_and_workspace_switch(
         AIMessage(content="ws2 done."),
     ]
     cfg_ws2 = skyre.build_run_config("t3")
-    int_ws2 = skyre.claude_code.invoke({"messages": [HumanMessage(content="run ws2")]}, cfg_ws2)
+    int_ws2 = skyre.skyre_agent.invoke({"messages": [HumanMessage(content="run ws2")]}, cfg_ws2)
     assert "__interrupt__" in int_ws2
-    res_ws2 = skyre.claude_code.invoke(Command(resume=["yes"]), cfg_ws2)
+    res_ws2 = skyre.skyre_agent.invoke(Command(resume=["yes"]), cfg_ws2)
     assert res_ws2["messages"][-1].content == "ws2 done."
     ws2_msg = next(m for m in res_ws2["messages"] if getattr(m, "tool_call_id", None) == "r_ws2")
     assert "Outcome: passed" in ws2_msg.content
@@ -1344,11 +1344,11 @@ def test_finding_8c23_strict_tool_types_and_timeout_bounds(tmp_path: Path, monke
                 AIMessage(content="Handled invalid arguments."),
             ]
             cfg = skyre.build_run_config(f"t_strict_{idx}")
-            interrupted = skyre.claude_code.invoke(
+            interrupted = skyre.skyre_agent.invoke(
                 {"messages": [HumanMessage(content="run")]}, cfg
             )
             assert "__interrupt__" in interrupted
-            res = skyre.claude_code.invoke(Command(resume=["yes"]), cfg)
+            res = skyre.skyre_agent.invoke(Command(resume=["yes"]), cfg)
             assert res["messages"][-1].content == "Handled invalid arguments."
             msg = next(m for m in res["messages"] if getattr(m, "tool_call_id", None) == cid)
             assert msg.content.startswith("Error [invalid_arguments]:")

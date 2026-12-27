@@ -113,8 +113,8 @@ def test_clear_command_preserves_workspace_memory_and_other_threads(
 
         agent, workdir, _ = _setup_agent(tmp_path, monkeypatch, fake_invoke)
         (workdir / "MEMORY.md").write_text("- Keep this memory\n", encoding="utf-8")
-        custom_claude = "# Custom Rules\n- Keep CLAUDE.md\n"
-        (workdir / "CLAUDE.md").write_text(custom_claude, encoding="utf-8")
+        custom_claude = "# Custom Rules\n- Keep SKYRE.md\n"
+        (workdir / "SKYRE.md").write_text(custom_claude, encoding="utf-8")
 
         other_key = agent.permission_key({"name": "write_file", "args": {"file_path": "x.txt", "text": "1"}})
         this_key = agent.permission_key({"name": "write_file", "args": {"file_path": "y.txt", "text": "1"}})
@@ -130,7 +130,7 @@ def test_clear_command_preserves_workspace_memory_and_other_threads(
         # Turn 1: [System, Human]; Turn 2 after /clear: [System, Human] (history reset)
         assert seen_history_lengths == [2, 2]
         assert (workdir / "MEMORY.md").read_text(encoding="utf-8") == "- Keep this memory\n"
-        assert (workdir / "CLAUDE.md").read_text(encoding="utf-8") == custom_claude
+        assert (workdir / "SKYRE.md").read_text(encoding="utf-8") == custom_claude
         assert (workdir / "hello.py").exists()
         assert agent.PERMISSION_STORE.is_allowed("active-thread", this_key) is False
         assert agent.PERMISSION_STORE.is_allowed("other-thread", other_key) is True

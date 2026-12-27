@@ -35,7 +35,7 @@ def test_initialize_workspace_does_not_overwrite_existing_files(tmp_path: Path) 
     (workdir / "add.py").write_text(custom_add, encoding="utf-8")
     (workdir / "hello.py").write_text(custom_hello, encoding="utf-8")
     (workdir / "utils" / "calculator.py").write_text(custom_calc, encoding="utf-8")
-    (workdir / "CLAUDE.md").write_text(custom_claude, encoding="utf-8")
+    (workdir / "SKYRE.md").write_text(custom_claude, encoding="utf-8")
 
     created = initialize_workspace(workdir)
 
@@ -43,7 +43,7 @@ def test_initialize_workspace_does_not_overwrite_existing_files(tmp_path: Path) 
     assert (workdir / "add.py").read_text(encoding="utf-8") == custom_add
     assert (workdir / "hello.py").read_text(encoding="utf-8") == custom_hello
     assert (workdir / "utils" / "calculator.py").read_text(encoding="utf-8") == custom_calc
-    assert (workdir / "CLAUDE.md").read_text(encoding="utf-8") == custom_claude
+    assert (workdir / "SKYRE.md").read_text(encoding="utf-8") == custom_claude
 
 
 def test_initialize_workspace_creates_only_missing_starter_files(tmp_path: Path) -> None:
@@ -54,24 +54,24 @@ def test_initialize_workspace_creates_only_missing_starter_files(tmp_path: Path)
     created = initialize_workspace(workdir)
 
     created_names = {p.relative_to(workdir).as_posix() for p in created}
-    assert created_names == {"add.py", "utils/calculator.py", "CLAUDE.md"}
+    assert created_names == {"add.py", "utils/calculator.py", "SKYRE.md"}
     assert (workdir / "hello.py").read_text(encoding="utf-8") == "# modified by user\n"
 
 
-def test_claude_md_preserved_when_coding_agent_restarts(tmp_path: Path, monkeypatch) -> None:
+def test_skyre_md_preserved_when_coding_agent_restarts(tmp_path: Path, monkeypatch) -> None:
     workdir = tmp_path / "my_project"
     initialize_workspace(workdir)
     custom_rules = "# Project rules\n- Custom rule preserved across restarts.\n"
-    (workdir / "CLAUDE.md").write_text(custom_rules, encoding="utf-8")
+    (workdir / "SKYRE.md").write_text(custom_rules, encoding="utf-8")
 
     monkeypatch.setenv("GOOGLE_API_KEY", "test-google-key")
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     monkeypatch.delenv("tavilyAPI", raising=False)
     monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
 
-    # Verify initialize_workspace + prompt reading preserve CLAUDE.md
+    # Verify initialize_workspace + prompt reading preserve SKYRE.md
     initialize_workspace(workdir)
-    assert (workdir / "CLAUDE.md").read_text(encoding="utf-8") == custom_rules
+    assert (workdir / "SKYRE.md").read_text(encoding="utf-8") == custom_rules
 
 
 def test_coding_agent_startup_preserves_files_and_handles_missing_optional_keys(
@@ -89,7 +89,7 @@ def test_coding_agent_startup_preserves_files_and_handles_missing_optional_keys(
     modified_add = "a = 2\nb = 3\nprint('Sum:', a + b)\n"
     modified_claude = "# Project rules\n- Keep custom rule.\n"
     (workdir / "add.py").write_text(modified_add, encoding="utf-8")
-    (workdir / "CLAUDE.md").write_text(modified_claude, encoding="utf-8")
+    (workdir / "SKYRE.md").write_text(modified_claude, encoding="utf-8")
 
     fake_cfg = cfg_mod.AppConfig(
         base_dir=tmp_path,
@@ -107,7 +107,7 @@ def test_coding_agent_startup_preserves_files_and_handles_missing_optional_keys(
 
         importlib.reload(skyre)
         assert (workdir / "add.py").read_text(encoding="utf-8") == modified_add
-        assert (workdir / "CLAUDE.md").read_text(encoding="utf-8") == modified_claude
+        assert (workdir / "SKYRE.md").read_text(encoding="utf-8") == modified_claude
         assert skyre.web_search is None
         assert "tavily_search" not in [t.name for t in skyre.TOOLS]
         assert skyre.aai.settings.api_key == ""
@@ -197,7 +197,7 @@ def test_explicit_nonempty_repo_binds_all_tools_hitl_clear_and_security(
         "def greet(name: str) -> str:\n    return f'hi {name}'\n",
         encoding="utf-8",
     )
-    (repo / "CLAUDE.md").write_text("# Repo Rules\n- Keep existing style.\n", encoding="utf-8")
+    (repo / "SKYRE.md").write_text("# Repo Rules\n- Keep existing style.\n", encoding="utf-8")
     (repo / ".env").write_text("DB_PASS=supersecret999\n", encoding="utf-8")
     (repo / ".env.local").write_text("API_TOKEN=localtok999\n", encoding="utf-8")
 
@@ -237,7 +237,7 @@ def test_explicit_nonempty_repo_binds_all_tools_hitl_clear_and_security(
     # Starter files must NEVER be injected into an existing user repository.
     for starter in ("hello.py", "add.py", "utils/calculator.py"):
         assert not (repo / starter).exists()
-    assert "- Keep existing style." in (repo / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "- Keep existing style." in (repo / "SKYRE.md").read_text(encoding="utf-8")
 
     # Filesystem, analysis, and terminal tools are all bound to `repo`.
     assert "greet" in agent.read_file.invoke({"file_path": "pkg/mod.py"})
@@ -262,13 +262,13 @@ def test_explicit_nonempty_repo_binds_all_tools_hitl_clear_and_security(
     # HITL approval preview, stale-file protection, and edit work cleanly in explicit repo.
     cfg_main = agent.build_run_config(thread_id="repo-main")
     agent.build_run_config(thread_id="repo-other")
-    paused = agent.claude_code.invoke({"messages": [HumanMessage(content="update greet")]}, cfg_main)
+    paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="update greet")]}, cfg_main)
     assert "__interrupt__" in paused
     intr = paused["__interrupt__"][0].value
     assert "hello {name}" in intr[0]["preview"]
     assert "Keep existing style." in seen_prompts[0]
 
-    resumed = agent.claude_code.invoke(Command(resume=["yes"]), cfg_main)
+    resumed = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg_main)
     assert resumed["messages"][-1].content == "Updated pkg/mod.py."
     assert "hello {name}" in (repo / "pkg" / "mod.py").read_text(encoding="utf-8")
 
@@ -317,9 +317,9 @@ def test_workspace_switch_isolates_checkpoints_approvals_and_traces(
 
     agent.configure_workspace(repo_a)
     cfg = agent.build_run_config(thread_id="shared-name")
-    paused = agent.claude_code.invoke({"messages": [HumanMessage(content="write a")]}, cfg)
+    paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="write a")]}, cfg)
     assert "__interrupt__" in paused
-    agent.claude_code.invoke(Command(resume=["always"]), cfg)
+    agent.skyre_agent.invoke(Command(resume=["always"]), cfg)
     assert len(agent.PERMISSION_STORE.allowed_for("shared-name")) == 1
     assert len(agent.get_thread_trace(cfg)) > 0
 
@@ -337,7 +337,7 @@ def test_workspace_switch_isolates_checkpoints_approvals_and_traces(
     assert [p.name for p in repo_b.iterdir()] == ["only_b.txt"]
 
     # Running same thread name in repo_b starts cleanly with no prior approvals or checkpoints.
-    res_b = agent.claude_code.invoke({"messages": [HumanMessage(content="hello b")]}, cfg_b)
+    res_b = agent.skyre_agent.invoke({"messages": [HumanMessage(content="hello b")]}, cfg_b)
     assert len(res_b["messages"]) == 2
 
 
@@ -485,7 +485,7 @@ def test_stale_graph_hitl_resume_and_cross_workspace_config_fail_closed(
     )
 
     agent.configure_workspace(repo_a)
-    old_graph = agent.claude_code
+    old_graph = agent.skyre_agent
     old_checkpointer = agent.checkpointer
     cfg_a = agent.build_run_config(thread_id="shared-tid")
     paused = old_graph.invoke({"messages": [HumanMessage(content="write target")]}, cfg_a)
@@ -510,7 +510,7 @@ def test_stale_graph_hitl_resume_and_cross_workspace_config_fail_closed(
 
     # 2. Even calling the NEW graph with Workspace A's config fails closed before any node runs.
     with pytest.raises(agent.WorkspaceIsolationError):
-        agent.claude_code.invoke(Command(resume=["yes"]), cfg_a)
+        agent.skyre_agent.invoke(Command(resume=["yes"]), cfg_a)
     with pytest.raises(agent.WorkspaceIsolationError):
         agent.get_thread_trace(cfg_a)
     with pytest.raises(agent.WorkspaceIsolationError):
@@ -549,7 +549,7 @@ def test_workspace_scoped_saver_permission_and_trace_stores_partition_same_threa
     agent.configure_workspace(repo_a)
     ws_a_id = agent.WORKSPACE_ID
     cfg_a = agent.build_run_config(thread_id="same-thread")
-    res_a = agent.claude_code.invoke({"messages": [HumanMessage(content="turn a")]}, cfg_a)
+    res_a = agent.skyre_agent.invoke({"messages": [HumanMessage(content="turn a")]}, cfg_a)
     assert len(res_a["messages"]) == 2
     assert any(
         row[0].startswith(f"{ws_a_id}:same-thread")
@@ -563,7 +563,7 @@ def test_workspace_scoped_saver_permission_and_trace_stores_partition_same_threa
     cfg_b = agent.build_run_config(thread_id="same-thread")
     assert cfg_b["configurable"]["workspace_id"] == ws_b_id
     assert agent.get_thread_trace(cfg_b) == []
-    res_b = agent.claude_code.invoke({"messages": [HumanMessage(content="turn b")]}, cfg_b)
+    res_b = agent.skyre_agent.invoke({"messages": [HumanMessage(content="turn b")]}, cfg_b)
     assert len(res_b["messages"]) == 2
     assert any(
         row[0].startswith(f"{ws_b_id}:same-thread")
@@ -622,12 +622,12 @@ def test_runtime_context_tracks_active_objects_and_workspace_switches(
     assert ctx_default.tools == tuple(agent.TOOLS)
     assert ctx_default.known_tool_names == agent.KNOWN_TOOL_NAMES
     assert ctx_default.tool_node is agent.TOOL_NODE
-    assert ctx_default.claude_md == agent.CLAUDE_MD
+    assert ctx_default.skyre_md == agent.SKYRE_MD
     assert ctx_default.memory_md == agent.MEMORY_MD
     assert ctx_default.permission_store is agent.PERMISSION_STORE
     assert ctx_default.runtime_trace_store is agent.RUNTIME_TRACE_STORE
     assert ctx_default.checkpointer is agent.checkpointer
-    assert ctx_default.graph is agent.claude_code
+    assert ctx_default.graph is agent.skyre_agent
 
     agent.configure_workspace(repo_a)
     ctx_a = agent.CURRENT_RUNTIME_CONTEXT
@@ -635,9 +635,9 @@ def test_runtime_context_tracks_active_objects_and_workspace_switches(
     assert ctx_a is not ctx_default
     assert ctx_a.workdir == repo_a.resolve()
     assert ctx_a.workspace_id == agent.WORKSPACE_ID
-    assert ctx_a.graph is agent.claude_code
+    assert ctx_a.graph is agent.skyre_agent
     assert ctx_a.checkpointer is agent.checkpointer
-    assert ctx_a.claude_md == repo_a.resolve() / "CLAUDE.md"
+    assert ctx_a.skyre_md == repo_a.resolve() / "SKYRE.md"
     assert ctx_a.memory_md == repo_a.resolve() / "MEMORY.md"
 
     agent.configure_workspace(repo_b)
@@ -646,7 +646,7 @@ def test_runtime_context_tracks_active_objects_and_workspace_switches(
     assert ctx_b.workdir == repo_b.resolve()
     assert ctx_b.workspace_id == agent.WORKSPACE_ID
     assert ctx_b.workspace_id != ctx_a.workspace_id
-    assert ctx_b.graph is agent.claude_code
+    assert ctx_b.graph is agent.skyre_agent
     assert ctx_b.checkpointer is agent.checkpointer
     assert ctx_b.tools == tuple(agent.TOOLS)
 
@@ -725,7 +725,7 @@ def test_readonly_thread_operations_consume_runtime_context_and_enforce_isolatio
     assert ctx_a is not None
     cfg_a = agent.build_run_config(thread_id="ro-ctx-thread")
 
-    res = agent.claude_code.invoke({"messages": [HumanMessage(content="hello")]}, cfg_a)
+    res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="hello")]}, cfg_a)
     assert isinstance(res, dict)
 
     # Implicit and explicit context on read-only operations
@@ -799,7 +799,7 @@ def test_second_slice_runtime_context_integration_and_isolation(
     assert cfg_a_imp["configurable"]["workspace_id"] == ctx_a.workspace_id
 
     # Seed thread state, permission store, and runtime trace in repo_a
-    res_a = agent.claude_code.invoke({"messages": [HumanMessage(content="hi a")]}, cfg_a_imp)
+    res_a = agent.skyre_agent.invoke({"messages": [HumanMessage(content="hi a")]}, cfg_a_imp)
     assert isinstance(res_a, dict)
     ctx_a.permission_store.allow("s2-thread-a", ("read_file", "{}"), workspace_id=ctx_a.workspace_id)
     ctx_a.runtime_trace_store.record(
@@ -858,7 +858,7 @@ def test_second_slice_runtime_context_integration_and_isolation(
     ctx_b = agent.CURRENT_RUNTIME_CONTEXT
     assert ctx_b is not None
     cfg_b = agent.build_run_config(thread_id="s2-thread-b")
-    res_b = agent.claude_code.invoke({"messages": [HumanMessage(content="hi b")]}, cfg_b)
+    res_b = agent.skyre_agent.invoke({"messages": [HumanMessage(content="hi b")]}, cfg_b)
     assert isinstance(res_b, dict)
 
     with pytest.raises(WorkspaceIsolationError):

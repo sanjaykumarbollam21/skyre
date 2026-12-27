@@ -65,7 +65,7 @@ def _setup_agent(
 
 
 def _get_failure_state(agent, cfg: RunnableConfig) -> dict[str, Any]:
-    snap = agent.claude_code.get_state(cfg)
+    snap = agent.skyre_agent.get_state(cfg)
     raw = snap.values.get("failure_state") if isinstance(snap.values, dict) else None
     assert isinstance(raw, dict)
     return raw
@@ -143,13 +143,13 @@ def test_recoverable_self_correction_missing_file_bad_range_syntax_and_terminal(
         (workdir / "broken.py").write_text("def broken(:\n    return 1\n", encoding="utf-8")
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "rec-cases"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="recover step by step")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="recover step by step")]}, cfg)
         assert "__interrupt__" in paused  # edit_file approval
-        paused2 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        paused2 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" in paused2  # fail_cmd terminal approval
-        paused3 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        paused3 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" in paused3  # ok_cmd terminal approval
-        res = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
 
         assert "__interrupt__" not in res
         assert "Recovered across all four tool categories." in str(res["messages"][-1].content)
@@ -208,11 +208,11 @@ def test_edit_mismatch_recover_and_success_clears_prior_identical_failure(
         (workdir / "target.py").write_text("val = 1\n", encoding="utf-8")
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "edit-recover"}}
-        p1 = agent.claude_code.invoke({"messages": [HumanMessage(content="update target")]}, cfg)
+        p1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="update target")]}, cfg)
         assert "__interrupt__" in p1
-        p2 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        p2 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" in p2
-        res = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
 
         assert (workdir / "target.py").read_text(encoding="utf-8") == "val = 2\n"
         assert "Fixed edit" in str(res["messages"][-1].content)
@@ -262,7 +262,7 @@ def test_identical_recoverable_failure_blocks_third_attempt_without_running_and_
         monkeypatch.setattr(agent.read_file, "func", spy_read)
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "rec-block-3rd"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="try absent")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="try absent")]}, cfg)
         assert "__interrupt__" not in res
         assert read_calls == ["absent.py", "absent.py", "hello.py"]
 
@@ -301,7 +301,7 @@ def test_non_recoverable_failure_blocks_second_attempt_without_running(
         monkeypatch.setattr(agent.read_file, "func", spy_read)
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "nonrec-block-2nd"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="escape check")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="escape check")]}, cfg)
         assert read_calls == ["../secret.txt"]
         tool_msgs = {m.tool_call_id: m for m in res["messages"] if isinstance(m, ToolMessage)}
         assert tool_msgs["nr1"].status == "error"
@@ -325,7 +325,7 @@ def test_stubborn_repeat_after_block_notice_stops_before_recursion_limit(
         ]
         agent, _workdir, bound_model = _setup_agent(tmp_path, monkeypatch, infinite_calls)
         cfg: RunnableConfig = {"configurable": {"thread_id": "stubborn-loop"}, "recursion_limit": 25}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="loop test")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="loop test")]}, cfg)
 
         # Should terminate via tool_call_error well before 20 iterations:
         # call 1 -> miss (count=1), call 2 -> miss (count=2), call 3 -> blocked + notified, call 4 -> stopped at route()!
@@ -361,11 +361,11 @@ def test_denied_hitl_repeat_blocks_without_reprompt_while_different_args_prompt(
             ],
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "deny-no-reprompt"}}
-        p1 = agent.claude_code.invoke({"messages": [HumanMessage(content="write")]}, cfg)
+        p1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="write")]}, cfg)
         assert "__interrupt__" in p1
 
         # Deny first write -> Turn 1 ends cleanly at approval_denied with denied signature recorded
-        p2 = agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        p2 = agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
         assert "__interrupt__" not in p2
         assert p2.get("stop_after_denial") is False
         assert "did not proceed with the action you declined" in str(p2["messages"][-1].content).lower()
@@ -383,11 +383,11 @@ def test_denied_hitl_repeat_blocks_without_reprompt_while_different_args_prompt(
         assert blocked_diff is False
 
         # Subsequent user turn with different args prompts HITL and succeeds when approved
-        p3 = agent.claude_code.invoke({"messages": [HumanMessage(content="write v2")]}, cfg)
+        p3 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="write v2")]}, cfg)
         assert "__interrupt__" in p3
         assert p3["__interrupt__"][0].value[0]["id"] == "d3"
 
-        res = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" not in res
         assert (workdir / "blocked.txt").read_text(encoding="utf-8") == "v2"
     finally:
@@ -429,7 +429,7 @@ def test_total_turn_failure_budget_exhaustion_and_thread_and_turn_isolation(
         monkeypatch.setattr(agent.read_file, "func", spy_read)
 
         cfg_a: RunnableConfig = {"configurable": {"thread_id": "thread-a"}}
-        res_a1 = agent.claude_code.invoke({"messages": [HumanMessage(content="turn 1")]}, cfg_a)
+        res_a1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="turn 1")]}, cfg_a)
         fs_a1 = _get_failure_state(agent, cfg_a)
         assert fs_a1["total_turn_failures"] == MAX_TOTAL_TURN_FAILURES
         assert fs_a1["recovery_exhausted"] is True
@@ -438,7 +438,7 @@ def test_total_turn_failure_budget_exhaustion_and_thread_and_turn_isolation(
         assert f"m{MAX_TOTAL_TURN_FAILURES}.py" not in read_calls
 
         # Same thread, new user turn -> resets budgets completely
-        res_a2 = agent.claude_code.invoke({"messages": [HumanMessage(content="turn 2")]}, cfg_a)
+        res_a2 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="turn 2")]}, cfg_a)
         fs_a2 = _get_failure_state(agent, cfg_a)
         assert fs_a2["total_turn_failures"] == 0
         assert fs_a2["recovery_exhausted"] is False
@@ -447,7 +447,7 @@ def test_total_turn_failure_budget_exhaustion_and_thread_and_turn_isolation(
 
         # Thread B works independently
         cfg_b: RunnableConfig = {"configurable": {"thread_id": "thread-b"}}
-        res_b = agent.claude_code.invoke({"messages": [HumanMessage(content="thread b turn")]}, cfg_b)
+        res_b = agent.skyre_agent.invoke({"messages": [HumanMessage(content="thread b turn")]}, cfg_b)
         assert "m0.py" in read_calls[-1:]
         assert "Thread B ran cleanly." in str(res_b["messages"][-1].content)
     finally:
@@ -476,18 +476,18 @@ def test_clear_command_resets_failure_state_preserving_memory_and_other_threads(
 
         cfg_a: RunnableConfig = {"configurable": {"thread_id": "clear-a"}}
         cfg_b: RunnableConfig = {"configurable": {"thread_id": "clear-b"}}
-        agent.claude_code.invoke({"messages": [HumanMessage(content="go a")]}, cfg_a)
-        agent.claude_code.invoke({"messages": [HumanMessage(content="go b")]}, cfg_b)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="go a")]}, cfg_a)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="go b")]}, cfg_b)
         assert _get_failure_state(agent, cfg_a)["total_turn_failures"] == 1
         assert _get_failure_state(agent, cfg_b)["total_turn_failures"] == 1
 
         agent.clear_conversation("clear-a")
-        assert agent.claude_code.get_state(cfg_a).values == {}
+        assert agent.skyre_agent.get_state(cfg_a).values == {}
         assert _get_failure_state(agent, cfg_b)["total_turn_failures"] == 1
         assert "keep-me" in (workdir / "MEMORY.md").read_text(encoding="utf-8")
 
         # Thread A runs fresh post-/clear without carrying old failure counts
-        res_a_fresh = agent.claude_code.invoke({"messages": [HumanMessage(content="fresh a")]}, cfg_a)
+        res_a_fresh = agent.skyre_agent.invoke({"messages": [HumanMessage(content="fresh a")]}, cfg_a)
         assert "A retried after /clear." in str(res_a_fresh["messages"][-1].content)
     finally:
         os.chdir(orig_cwd)
@@ -531,7 +531,7 @@ def test_invalid_tool_calls_bounded_repair_gemini_pairing_and_secret_redaction(
 
         agent, _workdir, _ = _setup_agent(tmp_path, monkeypatch, side_effect, google_secret=raw_secret)
         cfg: RunnableConfig = {"configurable": {"thread_id": "invalid-repair"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="read hello")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="read hello")]}, cfg)
 
         assert "Repaired malformed call cleanly." in str(res["messages"][-1].content)
         # Ensure NO synthetic ToolMessage or extra HumanMessage was added for invalid_tool_calls
@@ -579,7 +579,7 @@ def test_invalid_tool_calls_exhaustion_stops_cleanly(
         ]
         agent, _workdir, bound_model = _setup_agent(tmp_path, monkeypatch, always_invalid)
         cfg: RunnableConfig = {"configurable": {"thread_id": "invalid-exhaust"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="broken calls")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="broken calls")]}, cfg)
 
         # Initial call + MAX_INVALID_TOOL_CALL_REPAIRS (2) retries = 3 invokes total -> stops at route()
         assert bound_model.invoke.call_count == MAX_INVALID_TOOL_CALL_REPAIRS + 1
@@ -620,7 +620,7 @@ def test_mixed_valid_and_invalid_tool_calls_preserve_valid_and_pass_repair_feedb
 
         agent, _workdir, _ = _setup_agent(tmp_path, monkeypatch, side_effect)
         cfg: RunnableConfig = {"configurable": {"thread_id": "mixed-valid-invalid"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="mixed batch")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="mixed batch")]}, cfg)
 
         tool_msgs = [m for m in res["messages"] if isinstance(m, ToolMessage)]
         assert [m.tool_call_id for m in tool_msgs] == ["ok_mix"]
@@ -679,10 +679,10 @@ def test_intra_batch_dependency_skips_dependent_and_allows_unrelated(
         monkeypatch.setattr(agent.shell, "func", spy_term)
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "dep-batch"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="dep test")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="dep test")]}, cfg)
         assert "__interrupt__" in paused
         # Approve both edit_file and terminal; edit_file fails with edit_mismatch
-        res = agent.claude_code.invoke(Command(resume=["yes", "yes"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg)
 
         assert exec_calls == ["read:hello.py"]
         tool_msgs = {m.tool_call_id: m for m in res["messages"] if isinstance(m, ToolMessage)}
@@ -722,8 +722,8 @@ def test_uncertain_timeout_still_aborts_all_remaining_batch_calls(
             lambda *_a, **_kw: "Status: timeout\nExit code: N/A\nError: command timed out after 1s and was terminated.",
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "uncertain-abort"}}
-        agent.claude_code.invoke({"messages": [HumanMessage(content="run timeout")]}, cfg)
-        res = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="run timeout")]}, cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
 
         tool_msgs = {m.tool_call_id: m for m in res["messages"] if isinstance(m, ToolMessage)}
         assert "timeout" in str(tool_msgs["u_term"].content).lower()
@@ -759,18 +759,18 @@ def test_hitl_replay_single_counts_denial_and_checkpoint_contains_no_secrets(
             tavily_secret=raw_secret,
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "hitl-replay-count"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="save token")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="save token")]}, cfg)
         assert "__interrupt__" in paused
         # Before resume, denied_signatures must still be empty
         assert _get_failure_state(agent, cfg)["denied_signatures"] == []
 
-        agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
         fs_after = _get_failure_state(agent, cfg)
         assert len(fs_after["denied_signatures"]) == 1
         assert raw_secret not in json.dumps(fs_after)
 
         # Repeated resume on already completed turn must NOT duplicate or mutate state
-        _repeat = agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        _repeat = agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
         assert len(_get_failure_state(agent, cfg)["denied_signatures"]) == 1
     finally:
         os.chdir(orig_cwd)
@@ -839,9 +839,9 @@ def test_mixed_hitl_denied_and_invalid_tool_calls_preserves_repair_feedback(
 
         agent, workdir, _ = _setup_agent(tmp_path, monkeypatch, side_effect)
         cfg: RunnableConfig = {"configurable": {"thread_id": "mixed-deny-invalid"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="mixed hitl")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="mixed hitl")]}, cfg)
         assert "__interrupt__" in paused
-        res = agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
 
         assert not (workdir / "nope.txt").exists()
         assert res["messages"][-1].content == "I did not proceed with the action you declined. What would you like me to do next?"
@@ -851,7 +851,7 @@ def test_mixed_hitl_denied_and_invalid_tool_calls_preserves_repair_feedback(
         assert "Bad JSON format" in repair_fb
 
         # Follow-up user turn on the same thread proceeds normally
-        res2 = agent.claude_code.invoke({"messages": [HumanMessage(content="continue")]}, cfg)
+        res2 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="continue")]}, cfg)
         assert res2["messages"][-1].content == "Acknowledged repair notice on follow-up turn."
     finally:
         os.chdir(orig_cwd)
@@ -869,7 +869,7 @@ def test_repeated_unknown_tool_and_non_mapping_args_terminate_cleanly(
             for i in range(12)
         ]
         agent1, _wd1, bound1 = _setup_agent(tmp_path / "uk", monkeypatch, unknown_responses)
-        res1 = agent1.claude_code.invoke(
+        res1 = agent1.skyre_agent.invoke(
             {"messages": [HumanMessage(content="use unknown tool")]},
             {"configurable": {"thread_id": "uk-loop"}, "recursion_limit": 25},
         )
@@ -886,7 +886,7 @@ def test_repeated_unknown_tool_and_non_mapping_args_terminate_cleanly(
             for i in range(12)
         ]
         agent2, _wd2, bound2 = _setup_agent(tmp_path / "nm", monkeypatch, nonmap_responses)
-        res2 = agent2.claude_code.invoke(
+        res2 = agent2.skyre_agent.invoke(
             {"messages": [HumanMessage(content="use non-mapping args")]},
             {"configurable": {"thread_id": "nm-loop"}, "recursion_limit": 25},
         )
@@ -933,7 +933,7 @@ def test_mixed_schema_invalid_changed_invalid_args_and_unusable_ids(
         ]
         agent1, _wd1, bound1 = _setup_agent(tmp_path / "mix_sv", monkeypatch, responses)
         cfg1: RunnableConfig = {"configurable": {"thread_id": "mix-sv"}}
-        res1 = agent1.claude_code.invoke({"messages": [HumanMessage(content="mix schema invalid")]}, cfg1)
+        res1 = agent1.skyre_agent.invoke({"messages": [HumanMessage(content="mix schema invalid")]}, cfg1)
 
         assert bound1.invoke.call_count == 5
         tool_msgs = {m.tool_call_id: m for m in res1["messages"] if isinstance(m, ToolMessage)}
@@ -955,7 +955,7 @@ def test_mixed_schema_invalid_changed_invalid_args_and_unusable_ids(
             ],
         )
         agent_miss, _wd_m, _ = _setup_agent(tmp_path / "miss_id", monkeypatch, [missing_id_ai])
-        res_miss = agent_miss.claude_code.invoke(
+        res_miss = agent_miss.skyre_agent.invoke(
             {"messages": [HumanMessage(content="missing id")]},
             {"configurable": {"thread_id": "miss-id"}},
         )
@@ -963,7 +963,7 @@ def test_mixed_schema_invalid_changed_invalid_args_and_unusable_ids(
         assert "malformed tool call" in str(res_miss["messages"][-1].content).lower()
 
         agent_dup, _wd_d, _ = _setup_agent(tmp_path / "dup_id", monkeypatch, [dup_id_ai])
-        res_dup = agent_dup.claude_code.invoke(
+        res_dup = agent_dup.skyre_agent.invoke(
             {"messages": [HumanMessage(content="dup id")]},
             {"configurable": {"thread_id": "dup-id"}},
         )
@@ -1028,9 +1028,9 @@ def test_within_batch_six_failure_enforcement_dependencies_and_independent_calls
         monkeypatch.setattr(agent.read_file, "func", spy_read)
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "mid-batch-limit"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="batch test")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="batch test")]}, cfg)
         assert "__interrupt__" in paused
-        res = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
 
         # Dependency skip & post-6th calls did NOT invoke read_file
         assert read_calls == [
@@ -1133,7 +1133,7 @@ def test_post_exhaustion_plan_block_exception_allows_only_marking_step_blocked(
         )
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "plan-exhaust-exc"}}
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="exhaust and block plan")]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="exhaust and block plan")]}, cfg)
 
         tool_msgs = {m.tool_call_id: m for m in res["messages"] if isinstance(m, ToolMessage)}
         assert "retry_exhausted" in str(tool_msgs["f7_blocked"].content)

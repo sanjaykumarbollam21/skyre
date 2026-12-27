@@ -224,7 +224,7 @@ def test_graph_records_llm_tools_failures_and_preserves_projection(
         agent, _wd, _ = _setup_agent(tmp_path, monkeypatch, side_effect)
         cfg: RunnableConfig = {"configurable": {"thread_id": "trace-basic"}}
         prompt_text = "SUPER_SECRET_USER_PROMPT_TOKEN_Check"
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content=prompt_text)]}, cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content=prompt_text)]}, cfg)
 
         # Prompt projection must never see trace_state content
         assert all("tool_executed" not in str(m.content) for m in captured_prompts[1])
@@ -286,7 +286,7 @@ def test_hitl_approval_request_and_decision_recorded_once_even_on_replay(
             ],
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "trace-hitl"}}
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="write files")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="write files")]}, cfg)
         assert "__interrupt__" in paused
 
         # Before resume, prepare_review recorded approval_requested once per pending call; no decisions yet
@@ -295,12 +295,12 @@ def test_hitl_approval_request_and_decision_recorded_once_even_on_replay(
         assert [e["tool_call_id"] for e in pre_reqs] == ["hw1", "hw2"]
         assert not [e for e in pre_trace if e["event_type"] == "approval_decision"]
 
-        res = agent.claude_code.invoke(Command(resume=["yes", "no"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["yes", "no"]), cfg)
         assert (workdir / "approved.txt").read_text(encoding="utf-8") == "ok"
         assert not (workdir / "denied.txt").exists()
 
         # Replay/repeat resume must NOT duplicate approval requests or decisions
-        agent.claude_code.invoke(Command(resume=["yes", "no"]), cfg)
+        agent.skyre_agent.invoke(Command(resume=["yes", "no"]), cfg)
 
         post_trace = agent.get_thread_trace(cfg, current_turn_only=True)
         reqs = [e for e in post_trace if e["event_type"] == "approval_requested"]
@@ -391,16 +391,16 @@ def test_tracing_covers_schema_invalid_retry_denial_conflict_dep_abort_and_repai
         )
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "trace-all-branches"}}
-        p1 = agent.claude_code.invoke({"messages": [HumanMessage(content="turn 1")]}, cfg)
+        p1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="turn 1")]}, cfg)
         assert "__interrupt__" in p1  # cf_1, cf_2
-        res1 = agent.claude_code.invoke(Command(resume=["yes", "yes"]), cfg)
+        res1 = agent.skyre_agent.invoke(Command(resume=["yes", "yes"]), cfg)
         assert "retry_exhausted" in str(res1["messages"][-1].content)
 
-        p2 = agent.claude_code.invoke({"messages": [HumanMessage(content="turn 2")]}, cfg)
+        p2 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="turn 2")]}, cfg)
         assert "__interrupt__" in p2  # ed_fail
-        p3 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        p3 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" in p3  # t_to
-        res2 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        res2 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "Completed Turn 2 cleanly." in str(res2["messages"][-1].content)
 
         all_trace = agent.get_thread_trace(cfg, current_turn_only=False)
@@ -627,7 +627,7 @@ def test_configured_secret_embedded_in_invalid_tool_name_is_redacted(
         skyre.RUNTIME_TRACE_STORE.clear()
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "tool-name-redact"}}
-        res = skyre.claude_code.invoke({"messages": [HumanMessage(content="test secret tool name")]}, cfg)
+        res = skyre.skyre_agent.invoke({"messages": [HumanMessage(content="test secret tool name")]}, cfg)
         serialized = json.dumps(res["trace_state"])
         assert custom_aai not in serialized
         assert ".env.local" not in serialized
@@ -698,7 +698,7 @@ def test_get_thread_trace_missing_blank_thread_skips_checkpoint_and_dedups(
         )
         spy_get_state = MagicMock(side_effect=AssertionError("should not inspect get_state"))
         spy_get_tuple = MagicMock(side_effect=AssertionError("should not inspect get_tuple"))
-        monkeypatch.setattr(agent.claude_code, "get_state", spy_get_state)
+        monkeypatch.setattr(agent.skyre_agent, "get_state", spy_get_state)
         monkeypatch.setattr(agent.checkpointer, "get_tuple", spy_get_tuple)
 
         assert agent.get_thread_trace({"configurable": {}}) == []
@@ -746,9 +746,9 @@ def test_trace_checkpoint_revalidation_redacts_secrets_dotenv_and_dedups(
         skyre.RUNTIME_TRACE_STORE.clear()
 
         cfg = skyre.build_run_config(thread_id="tamper-thread-42")
-        skyre.claude_code.invoke({"messages": [HumanMessage(content="turn 1")]}, cfg)
+        skyre.skyre_agent.invoke({"messages": [HumanMessage(content="turn 1")]}, cfg)
 
-        snapshot = skyre.claude_code.get_state(cfg)
+        snapshot = skyre.skyre_agent.get_state(cfg)
         anchor = snapshot.values["trace_state"]["turn_anchor"]
         tampered_state = dict(snapshot.values["trace_state"])
         existing_events = list(tampered_state["events"])
@@ -770,7 +770,7 @@ def test_trace_checkpoint_revalidation_redacts_secrets_dotenv_and_dedups(
         ]
         tampered_state["events"] = tampered_events
         tampered_state["current_turn_events"] = tampered_events
-        skyre.claude_code.update_state(cfg, {"trace_state": tampered_state})
+        skyre.skyre_agent.update_state(cfg, {"trace_state": tampered_state})
 
         # Add a duplicate runtime event with matching (turn_anchor, idempotency_key)
         # plus a distinct runtime event.
@@ -869,9 +869,9 @@ def test_trace_cli_commands_scopes_hitl_precommit_error_and_clear_isolation(
         cfg_b = agent.build_run_config(thread_id="trace-cli-thread-b")
 
         # Turn 1 with HITL interrupt and resume ("yes")
-        state_t1 = agent.claude_code.invoke({"messages": [HumanMessage(content="write note")]}, cfg_a)
+        state_t1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="write note")]}, cfg_a)
         assert "__interrupt__" in state_t1
-        agent.claude_code.invoke(Command(resume=["yes"]), cfg_a)
+        agent.skyre_agent.invoke(Command(resume=["yes"]), cfg_a)
         assert "approval_decision" in [e["event_type"] for e in agent.get_thread_trace(cfg_a, current_turn_only=True)]
 
         # Turn 2 with failing read_file

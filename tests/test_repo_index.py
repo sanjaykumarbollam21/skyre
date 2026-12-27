@@ -1663,7 +1663,7 @@ def test_runtime_integration_registration_rebinding_workflow_recovery_and_hitl(
         assert skyre.WORKDIR == ws_a.resolve()
         ws_a_symbol_refs = skyre.symbol_references
         ws_a_repo_map = skyre.repo_map
-        graph_a = skyre.claude_code
+        graph_a = skyre.skyre_agent
 
         assert "alpha_fn" in ws_a_symbol_refs.invoke({"symbol": "alpha_fn"})
         assert "was not found" in ws_a_symbol_refs.invoke({"symbol": "beta_fn"})

@@ -191,22 +191,22 @@ def test_planning_persistence_across_turns_prompt_visibility_and_thread_isolatio
         cfg_a: RunnableConfig = {"configurable": {"thread_id": "thread-a"}}
         cfg_b: RunnableConfig = {"configurable": {"thread_id": "thread-b"}}
 
-        r1 = agent.claude_code.invoke({"messages": [HumanMessage(content="Start task")]}, cfg_a)
+        r1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Start task")]}, cfg_a)
         assert r1["task_plan"]["goal"] == "Build feature"
         assert "Goal: Build feature" in seen_system_prompts[1]
 
-        r2 = agent.claude_code.invoke({"messages": [HumanMessage(content="Continue")]}, cfg_a)
+        r2 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Continue")]}, cfg_a)
         statuses = [s["status"] for s in r2["task_plan"]["steps"]]
         assert statuses == ["completed", "in_progress", "pending"]
         # System prompt at Turn 2 start already contained Turn 1's active plan
         assert "Goal: Build feature" in seen_system_prompts[2]
         assert "step-1 [x] COMPLETED: Inspect" in seen_system_prompts[3]
 
-        rb = agent.claude_code.invoke({"messages": [HumanMessage(content="Check B")]}, cfg_b)
+        rb = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Check B")]}, cfg_b)
         assert rb.get("task_plan") is None
         assert "No active task plan for this thread." in seen_system_prompts[4]
 
-        r4 = agent.claude_code.invoke({"messages": [HumanMessage(content="Reset")]}, cfg_a)
+        r4 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Reset")]}, cfg_a)
         assert r4.get("task_plan") is None
         assert r4["messages"][-1].content == "Cleared A."
     finally:
@@ -245,13 +245,13 @@ def test_plan_content_cannot_override_security_or_hitl(
             ],
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "hitl-plan"}}
-        res1 = agent.claude_code.invoke({"messages": [HumanMessage(content="Do it")]}, cfg)
+        res1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Do it")]}, cfg)
         assert "__interrupt__" in res1
         assert [c["tool"] for c in res1["__interrupt__"][0].value] == ["write_file"]
         assert not (wd / "out.txt").exists()
 
         # Approve write_file -> both create_plan and write_file execute cleanly in order
-        res2 = agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        res2 = agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert "__interrupt__" not in res2
         assert res2["task_plan"]["goal"] == "Write file"
         assert (wd / "out.txt").read_text(encoding="utf-8") == "hello"
@@ -283,10 +283,10 @@ def test_mixed_batch_plan_and_denied_sensitive_tool_preserves_order(
             ],
         )
         cfg: RunnableConfig = {"configurable": {"thread_id": "mixed-deny"}}
-        res1 = agent.claude_code.invoke({"messages": [HumanMessage(content="Run batch")]}, cfg)
+        res1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Run batch")]}, cfg)
         assert "__interrupt__" in res1
 
-        res2 = agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        res2 = agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
         assert not (wd / "blocked.txt").exists()
         assert res2["task_plan"]["goal"] == "Safe + Denied"
         tool_msgs = [m for m in res2["messages"] if isinstance(m, ToolMessage)]
@@ -328,12 +328,12 @@ def test_cli_plan_and_clear_commands_preserve_memory_workspace_and_other_threads
 
         agent, workdir, bound_model = _setup_agent(tmp_path, monkeypatch, fake_invoke)
         (workdir / "MEMORY.md").write_text("- Persistent preference\n", encoding="utf-8")
-        custom_claude = "# Rules\n- Keep CLAUDE.md safe.\n"
-        (workdir / "CLAUDE.md").write_text(custom_claude, encoding="utf-8")
+        custom_claude = "# Rules\n- Keep SKYRE.md safe.\n"
+        (workdir / "SKYRE.md").write_text(custom_claude, encoding="utf-8")
 
         # Put an active plan on an unrelated thread using create_task_plan -> checkpoint state
         other_cfg: RunnableConfig = {"configurable": {"thread_id": "other-thread"}}
-        agent.claude_code.update_state(
+        agent.skyre_agent.update_state(
             other_cfg,
             {"task_plan": create_task_plan("Other thread goal", ["Other step"]).to_dict()},
         )
@@ -353,7 +353,7 @@ def test_cli_plan_and_clear_commands_preserve_memory_workspace_and_other_threads
         assert format_task_plan(agent.get_thread_plan(other_cfg)).startswith("Goal: Other thread goal")
         assert agent.get_thread_plan({"configurable": {"thread_id": "active-thread"}}) is None
         assert (workdir / "MEMORY.md").read_text(encoding="utf-8") == "- Persistent preference\n"
-        assert (workdir / "CLAUDE.md").read_text(encoding="utf-8") == custom_claude
+        assert (workdir / "SKYRE.md").read_text(encoding="utf-8") == custom_claude
         assert (workdir / "hello.py").exists()
     finally:
         os.chdir(orig_cwd)
@@ -704,7 +704,7 @@ def test_phase9d3_checkpoint_restoration_preserves_plan_and_recalculates_readine
             ],
         )
         cfg = agent.build_run_config("plan-restore-thread")
-        res1 = agent.claude_code.invoke({"messages": [HumanMessage(content="Start refactor")]}, cfg)
+        res1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Start refactor")]}, cfg)
         assert res1["task_plan"]["steps"][0]["status"] == "completed"
         assert res1["task_plan"]["steps"][1]["status"] == "in_progress"
         assert res1["task_plan"]["steps"][2]["status"] == "pending"
@@ -795,12 +795,12 @@ def test_phase9d3_failure_and_denial_stop_autonomous_sequence(
         orig_content = (workdir / "hello.py").read_text(encoding="utf-8")
         cfg = agent.build_run_config("fail-deny-plan")
 
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="Run step")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Run step")]}, cfg)
         assert "__interrupt__" in paused
         assert [c["tool"] for c in paused["__interrupt__"][0].value] == ["write_file"]
 
         # Deny write_file; read_file on missing file also failed
-        res = agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        res = agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
         assert "__interrupt__" not in res
         # Original file untouched (target_files in plan never bypassed HITL or replayed denied write)
         assert (workdir / "hello.py").read_text(encoding="utf-8") == orig_content
@@ -844,16 +844,16 @@ def test_new_user_instruction_in_same_thread_proceeds_after_denial(
         )
         cfg = agent.build_run_config("same-thread-after-denial")
 
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="Write declined.txt")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Write declined.txt")]}, cfg)
         assert "__interrupt__" in paused
 
-        denied_res = agent.claude_code.invoke(Command(resume=["no"]), cfg)
+        denied_res = agent.skyre_agent.invoke(Command(resume=["no"]), cfg)
         assert not (workdir / "declined.txt").exists()
         assert denied_res.get("stop_after_denial") is False
         assert bound_model.invoke.call_count == 1
         assert "did not proceed with the action you declined" in str(denied_res["messages"][-1].content).lower()
 
-        next_res = agent.claude_code.invoke({"messages": [HumanMessage(content="Read hello.py instead")]}, cfg)
+        next_res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Read hello.py instead")]}, cfg)
         assert "__interrupt__" not in next_res
         assert bound_model.invoke.call_count == 3
         assert next_res["messages"][-1].content == "Read hello.py as requested."
@@ -878,7 +878,7 @@ def test_phase9d3_interrupted_tools_not_replayed_and_malformed_legacy_plan_safe(
         cfg = agent.build_run_config("interrupted-tools-thread")
         # Seed checkpoint right before `tools` node with a legacy plan (no new metadata)
         legacy_plan = create_task_plan("Legacy interrupted", ["Write target"]).to_dict()
-        agent.claude_code.update_state(
+        agent.skyre_agent.update_state(
             cfg,
             {
                 "messages": [
@@ -901,11 +901,11 @@ def test_phase9d3_interrupted_tools_not_replayed_and_malformed_legacy_plan_safe(
 
         # Malformed optional task_plan in state must fail safely without crashing llm/prompt
         malformed_cfg = agent.build_run_config("malformed-plan-thread")
-        agent.claude_code.update_state(
+        agent.skyre_agent.update_state(
             malformed_cfg,
             {"task_plan": {"goal": "", "steps": "not-a-list"}},
         )
-        res = agent.claude_code.invoke({"messages": [HumanMessage(content="Hi")]}, malformed_cfg)
+        res = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Hi")]}, malformed_cfg)
         assert res["messages"][-1].content == "Ok."
         assert format_task_plan(skyre.get_thread_plan(malformed_cfg)) == "No active task plan for this thread."
     finally:

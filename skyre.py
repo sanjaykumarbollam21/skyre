@@ -246,7 +246,7 @@ def _assert_active_workspace_config(config: RunnableConfig | None) -> None:
         )
 
 
-CLAUDE_MD: Path = cast(Path, None)
+SKYRE_MD: Path = cast(Path, None)
 MEMORY_MD: Path = cast(Path, None)
 
 CURRENT_LANGUAGE = "en"
@@ -318,7 +318,7 @@ def system_prompt(
     recovery_exhausted: bool = False,
     verification_guidance: str | None = None,
 ) -> SystemMessage:
-    """Our rules, plus CLAUDE.md, MEMORY.md, and the active thread's task plan.
+    """Our rules, plus SKYRE.md, MEMORY.md, and the active thread's task plan.
     Read again before every LLM call."""
     return build_system_prompt(
         WORKDIR,
@@ -1887,7 +1887,7 @@ builder.add_conditional_edges(
     ["llm", "approval_denied"],
 )
 builder.add_edge("approval_denied", END)
-claude_code: Any = None
+skyre_agent: Any = None
 
 
 class WorkspaceScopedSaver(InMemorySaver):
@@ -2011,7 +2011,7 @@ class RuntimeContext:
     tools: tuple[Any, ...]
     known_tool_names: frozenset[str]
     tool_node: ToolNode
-    claude_md: Path
+    skyre_md: Path
     memory_md: Path
     permission_store: ThreadPermissionStore
     runtime_trace_store: ThreadRuntimeTraceStore
@@ -2267,7 +2267,7 @@ def _configure_runtime_locked(
     global create_plan, update_plan_step, get_plan, clear_plan
     global shell, web_search, save_memory
     global TOOLS, KNOWN_TOOL_NAMES, TOOL_NODE
-    global CLAUDE_MD, MEMORY_MD, checkpointer, claude_code, CURRENT_RUNTIME_CONTEXT
+    global SKYRE_MD, MEMORY_MD, checkpointer, skyre_agent, CURRENT_RUNTIME_CONTEXT
 
     CONFIG = cfg
     WORKDIR = cfg.workdir.resolve()
@@ -2349,7 +2349,7 @@ def _configure_runtime_locked(
         TOOLS,
         handle_tool_errors=build_tool_error_handler(redact_fn=_redact_secret_text),
     )
-    CLAUDE_MD = WORKDIR / "CLAUDE.md"
+    SKYRE_MD = WORKDIR / "SKYRE.md"
     MEMORY_MD = WORKDIR / "MEMORY.md"
     aai.settings.api_key = CONFIG.assemblyai_api_key
 
@@ -2368,7 +2368,7 @@ def _configure_runtime_locked(
         active_workspace_fn=lambda: WORKSPACE_ID,
     )
     compiled = builder.compile(checkpointer=checkpointer)
-    claude_code = WorkspaceBoundGraph(
+    skyre_agent = WorkspaceBoundGraph(
         workspace_id=WORKSPACE_ID,
         workdir=WORKDIR,
         graph=compiled,
@@ -2381,12 +2381,12 @@ def _configure_runtime_locked(
         tools=tuple(TOOLS),
         known_tool_names=KNOWN_TOOL_NAMES,
         tool_node=TOOL_NODE,
-        claude_md=CLAUDE_MD,
+        skyre_md=SKYRE_MD,
         memory_md=MEMORY_MD,
         permission_store=PERMISSION_STORE,
         runtime_trace_store=RUNTIME_TRACE_STORE,
         checkpointer=checkpointer,
-        graph=claude_code,
+        graph=skyre_agent,
     )
     return WORKDIR
 
@@ -3729,7 +3729,7 @@ def clear_thread_service(
         thread_id=tid,
         message=(
             f"Cleared conversation for thread '{tid}'. "
-            "Workspace files, CLAUDE.md, MEMORY.md, and other threads were preserved."
+            "Workspace files, SKYRE.md, MEMORY.md, and other threads were preserved."
         ),
     )
 
@@ -3749,7 +3749,7 @@ def clear_conversation(
         return
     console.print(
         f"[cyan]Cleared conversation for thread '{escape(thread_id)}'. "
-        "Workspace files, CLAUDE.md, MEMORY.md, and other threads were preserved.[/]"
+        "Workspace files, SKYRE.md, MEMORY.md, and other threads were preserved.[/]"
     )
 
 
@@ -4501,7 +4501,7 @@ def chat(
     recursion_limit: int = DEFAULT_RECURSION_LIMIT,
 ) -> None:
     global CURRENT_LANGUAGE
-    if CONFIG is None or WORKDIR is None or claude_code is None:
+    if CONFIG is None or WORKDIR is None or skyre_agent is None:
         configure_workspace(None)
 
     active_thread_id = (

@@ -115,7 +115,7 @@ def test_sqlite_persistence_across_restart_conversation_plan_and_no_always_carry
         cfg2 = agent2.build_run_config("persist-t1")
 
         # Conversation, task plan, and change history survived restart
-        snap = agent2.claude_code.get_state(cfg2)
+        snap = agent2.skyre_agent.get_state(cfg2)
         assert len(snap.values["messages"]) >= 3
         plan = agent2.get_thread_plan(cfg2)
         assert plan is not None and plan["goal"] == "Build demo"
@@ -164,7 +164,7 @@ def test_interrupted_approval_recovery_and_stale_file_rejection_across_restart(
             base_dir, workdir, monkeypatch, lambda *_a, **_kw: scripted1.pop(0)
         )
         cfg1 = agent1.build_run_config("int-t1")
-        paused = agent1.claude_code.invoke({"messages": [HumanMessage(content="edit app")]}, cfg1)
+        paused = agent1.skyre_agent.invoke({"messages": [HumanMessage(content="edit app")]}, cfg1)
         assert "__interrupt__" in paused
         agent1._close_active_checkpointer()
 
@@ -217,7 +217,7 @@ def test_workspace_thread_isolation_and_clear_persistence(
         # Switch to ws_b with same thread ID 'shared-tid' -> must have empty history
         ws_b.mkdir(parents=True)
         agent.configure_workspace(ws_b, load_env_file=False)
-        snap_b = agent.claude_code.get_state(agent.build_run_config("shared-tid"))
+        snap_b = agent.skyre_agent.get_state(agent.build_run_config("shared-tid"))
         assert not snap_b.values
 
         # Switch back to ws_a, clear 'shared-tid', reload and confirm 'keep-tid' survives
@@ -228,8 +228,8 @@ def test_workspace_thread_isolation_and_clear_persistence(
         agent_reloaded, _ = _setup_persistent_agent(
             base_dir, ws_a, monkeypatch, lambda *_a, **_kw: AIMessage(content="ok")
         )
-        assert not agent_reloaded.claude_code.get_state(agent_reloaded.build_run_config("shared-tid")).values
-        assert len(agent_reloaded.claude_code.get_state(agent_reloaded.build_run_config("keep-tid")).values["messages"]) >= 2
+        assert not agent_reloaded.skyre_agent.get_state(agent_reloaded.build_run_config("shared-tid")).values
+        assert len(agent_reloaded.skyre_agent.get_state(agent_reloaded.build_run_config("keep-tid")).values["messages"]) >= 2
         agent_reloaded._close_active_checkpointer()
     finally:
         os.chdir(orig_cwd)
@@ -271,7 +271,7 @@ def test_corrupted_checkpoint_and_unwritable_db_raise_persistence_error_no_fallb
             base_dir, workdir, monkeypatch, lambda *_a, **_kw: AIMessage(content="hi")
         )
         with pytest.raises(PersistenceError):
-            agent2.claude_code.get_state(agent2.build_run_config("corrupt-tid"))
+            agent2.skyre_agent.get_state(agent2.build_run_config("corrupt-tid"))
 
         inputs = iter(["/exit"])
         monkeypatch.setattr(agent2.console, "input", lambda *_a, **_kw: next(inputs))
@@ -295,7 +295,7 @@ def test_interrupted_tools_node_does_not_auto_execute_without_confirmation(
         )
         cfg = agent.build_run_config("mid-tools")
         # Simulate checkpoint paused right before 'tools' node
-        agent.claude_code.update_state(
+        agent.skyre_agent.update_state(
             cfg,
             {
                 "messages": [
@@ -308,7 +308,7 @@ def test_interrupted_tools_node_does_not_auto_execute_without_confirmation(
             },
             as_node="human_review",
         )
-        snap = agent.claude_code.get_state(cfg)
+        snap = agent.skyre_agent.get_state(cfg)
         assert "tools" in (snap.next or ())
 
         # Decline resuming interrupted tool execution -> must NOT run terminal
@@ -353,7 +353,7 @@ def test_startup_recovery_handles_keyboard_interrupt_gracefully(
             base_dir, workdir, monkeypatch, lambda *_a, **_kw: scripted.pop(0)
         )
         cfg1 = agent1.build_run_config("ki-approval")
-        agent1.claude_code.invoke({"messages": [HumanMessage(content="write ki.txt")]}, cfg1)
+        agent1.skyre_agent.invoke({"messages": [HumanMessage(content="write ki.txt")]}, cfg1)
         monkeypatch.setattr(agent1, "ask_permission", lambda _calls: (_ for _ in ()).throw(KeyboardInterrupt()))
         shown1 = agent1._inspect_and_recover_session(cfg1, "ki-approval")
         out1 = capsys.readouterr().out
@@ -366,7 +366,7 @@ def test_startup_recovery_handles_keyboard_interrupt_gracefully(
             base_dir, workdir, monkeypatch, lambda *_a, **_kw: AIMessage(content="done")
         )
         cfg2 = agent2.build_run_config("ki-tools")
-        agent2.claude_code.update_state(
+        agent2.skyre_agent.update_state(
             cfg2,
             {
                 "messages": [
@@ -380,14 +380,14 @@ def test_startup_recovery_handles_keyboard_interrupt_gracefully(
             as_node="human_review",
         )
         monkeypatch.setattr(agent2.console, "input", lambda *_a, **_kw: "y")
-        orig_invoke = agent2.claude_code.invoke
+        orig_invoke = agent2.skyre_agent.invoke
 
         def _ki_on_resume(inp, config, *args, **kwargs):
             if inp is None:
                 raise KeyboardInterrupt()
             return orig_invoke(inp, config, *args, **kwargs)
 
-        monkeypatch.setattr(agent2.claude_code, "invoke", _ki_on_resume)
+        monkeypatch.setattr(agent2.skyre_agent, "invoke", _ki_on_resume)
         shown2 = agent2._inspect_and_recover_session(cfg2, "ki-tools")
         out2 = capsys.readouterr().out
         assert isinstance(shown2, int)
@@ -430,7 +430,7 @@ def test_startup_recovery_propagates_workspace_isolation_error(
         def _raise_iso(*_args, **_kwargs):
             raise WorkspaceIsolationError("cross-workspace access")
 
-        monkeypatch.setattr(agent.claude_code, "get_state", _raise_iso)
+        monkeypatch.setattr(agent.skyre_agent, "get_state", _raise_iso)
         with pytest.raises(WorkspaceIsolationError, match="cross-workspace access"):
             agent._inspect_and_recover_session(cfg, "iso-startup-thread")
         agent._close_active_checkpointer()

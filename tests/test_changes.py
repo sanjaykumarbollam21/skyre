@@ -508,7 +508,7 @@ def test_rollback_persistence_error_reports_disk_success_and_checkpoint_failure(
         def _fail_update_state(*_a, **_kw):
             raise agent.PersistenceError("checkpoint write failed")
 
-        monkeypatch.setattr(agent.claude_code, "update_state", _fail_update_state)
+        monkeypatch.setattr(agent.skyre_agent, "update_state", _fail_update_state)
         inputs = iter(["/rollback a.py", "y", "/exit"])
         monkeypatch.setattr(agent.console, "input", lambda *_a, **_kw: next(inputs))
 
@@ -563,7 +563,7 @@ def test_rollback_preserves_crlf_lf_and_mixed_line_endings_and_sha256(
         res, _ = agent._run_agent_turn("edit line-ending files", cfg, 0)
         assert res is not None
 
-        snap = agent.claude_code.get_state(cfg)
+        snap = agent.skyre_agent.get_state(cfg)
         cs = sync_turn_change_state(snap.values.get("change_state"), snap.values.get("messages", []))
 
         for fname, expected_bytes in samples.items():

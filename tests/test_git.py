@@ -697,7 +697,7 @@ def test_coding_agent_registers_git_tools_readonly_and_isolates_workspace_switch
         assert tname not in skyre.NEEDS_PERMISSION
 
     skyre.configure_workspace(repo_a)
-    graph_a = skyre.claude_code
+    graph_a = skyre.skyre_agent
     cfg_a = skyre.build_run_config(thread_id="git-t1")
 
     # Graph executes git_status directly without HITL interrupt, and git_diff redacts secret

@@ -289,7 +289,7 @@ def test_coding_agent_memory_tool_and_dynamic_prompt_injection(
         assert "save_memory" in [t.name for t in skyre.TOOLS]
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "mem-compat"}}
-        r1 = skyre.claude_code.invoke(
+        r1 = skyre.skyre_agent.invoke(
             {"messages": [HumanMessage(content="Remember docstrings")]},
             cfg,
         )
@@ -298,7 +298,7 @@ def test_coding_agent_memory_tool_and_dynamic_prompt_injection(
         assert tool_msgs[0].content == "Saved 1 memory."
 
         # Next turn dynamically reads updated MEMORY.md in system_prompt()
-        skyre.claude_code.invoke(
+        skyre.skyre_agent.invoke(
             {"messages": [HumanMessage(content="What do you remember?")]},
             cfg,
         )

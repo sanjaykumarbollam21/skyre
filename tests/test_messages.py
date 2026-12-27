@@ -360,14 +360,14 @@ def test_coding_agent_checkpoint_immutability_planning_hitl_and_clear(
         monkeypatch.setattr(agent, "build_model_messages", bounded_builder)
 
         cfg: RunnableConfig = {"configurable": {"thread_id": "msg-int"}}
-        res1 = agent.claude_code.invoke({"messages": [HumanMessage(content="Turn 1 plan + read")]}, cfg)
+        res1 = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Turn 1 plan + read")]}, cfg)
         assert res1["task_plan"]["goal"] == "Manage context"
 
         # Turn 2 hits HITL for write_file, sees Turn 1 ToolMessage COMPACTED in projection,
         # while checkpointed state['messages'] keeps full verbatim big_file_text!
-        paused = agent.claude_code.invoke({"messages": [HumanMessage(content="Turn 2 write")]}, cfg)
+        paused = agent.skyre_agent.invoke({"messages": [HumanMessage(content="Turn 2 write")]}, cfg)
         assert "__interrupt__" in paused
-        agent.claude_code.invoke(Command(resume=["yes"]), cfg)
+        agent.skyre_agent.invoke(Command(resume=["yes"]), cfg)
         assert (workdir / "note.txt").read_text(encoding="utf-8") == "saved"
 
         # Check projection seen at Turn 2 start had compacted big.py AND intact task_plan in SystemMessage!
@@ -378,16 +378,16 @@ def test_coding_agent_checkpoint_immutability_planning_hitl_and_clear(
         assert len(str(compacted_big.content)) <= 300
 
         # Checkpointed state['messages'] retains full verbatim original big.py content!
-        ckpt_msgs = agent.claude_code.get_state(cfg).values["messages"]
+        ckpt_msgs = agent.skyre_agent.get_state(cfg).values["messages"]
         orig_big = next(m for m in ckpt_msgs if isinstance(m, ToolMessage) and m.tool_call_id == "r_big")
         assert str(orig_big.content) == big_file_text
 
         # /clear resets thread cleanly without affecting other threads
         other_cfg: RunnableConfig = {"configurable": {"thread_id": "other-msg"}}
-        agent.claude_code.invoke({"messages": [HumanMessage(content="Other turn")]}, other_cfg)
+        agent.skyre_agent.invoke({"messages": [HumanMessage(content="Other turn")]}, other_cfg)
         agent.clear_conversation("msg-int")
-        assert agent.claude_code.get_state(cfg).values == {}
-        assert len(agent.claude_code.get_state(other_cfg).values["messages"]) == 2
+        assert agent.skyre_agent.get_state(cfg).values == {}
+        assert len(agent.skyre_agent.get_state(other_cfg).values["messages"]) == 2
     finally:
         os.chdir(orig_cwd)
 

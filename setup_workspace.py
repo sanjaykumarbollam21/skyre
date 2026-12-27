@@ -6,7 +6,7 @@ STARTER_FILES: dict[str, str] = {
     "hello.py": 'print("Hello, World!")\n',
     "add.py": "a = 2\nb = 3\nprint('Sum:', a - b)\n",
     "utils/calculator.py": "def add(a, b):\n    return a + b\n",
-    "CLAUDE.md": "# Project rules\n- Use Python 3.\n- Keep functions short.\n",
+    "SKYRE.md": "# Project rules\n- Use Python 3.\n- Keep functions short.\n",
 }
 
 

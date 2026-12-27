@@ -270,7 +270,7 @@ def test_get_thread_report_reraises_persistence_error(
         def _fail_get_state(*_a, **_kw):
             raise agent.PersistenceError("sqlite read failed")
 
-        monkeypatch.setattr(agent.claude_code, "get_state", _fail_get_state)
+        monkeypatch.setattr(agent.skyre_agent, "get_state", _fail_get_state)
         try:
             agent.get_thread_report(cfg)
             raise AssertionError("Expected PersistenceError")
